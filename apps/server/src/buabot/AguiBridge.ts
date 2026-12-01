@@ -67,7 +67,11 @@ export class AguiBridge {
         signal: controller.signal,
         headers: {
           ...(init?.body ? { "content-type": "application/json" } : {}),
-          ...(init?.headers ?? {}),
+          ...(init?.headers instanceof Headers
+            ? Object.fromEntries(init.headers.entries())
+            : Array.isArray(init?.headers)
+              ? Object.fromEntries(init.headers)
+              : init?.headers),
         },
       });
       const text = await response.text();
