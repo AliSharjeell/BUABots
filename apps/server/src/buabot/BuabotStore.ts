@@ -1,6 +1,6 @@
-import * as fs from "node:fs/promises";
-import * as path from "node:path";
-import * as crypto from "node:crypto";
+import * as NodeFSP from "node:fs/promises";
+import * as NodePath from "node:path";
+import * as NodeCrypto from "node:crypto";
 
 export type BotAvatarMaterial = "flat" | "fluffy" | "glass";
 export type BotAvatarMood = "neutral" | "happy";
@@ -168,13 +168,13 @@ export class BuabotStore {
   private cache: BotRecord[] | null = null;
 
   constructor(stateDir: string) {
-    this.filePath = path.join(stateDir, "buabot-bots.json");
+    this.filePath = NodePath.join(stateDir, "buabot-bots.json");
   }
 
   private async load(): Promise<BotRecord[]> {
     if (this.cache !== null) return this.cache;
     try {
-      const raw = await fs.readFile(this.filePath, "utf8");
+      const raw = await NodeFSP.readFile(this.filePath, "utf8");
       const parsed = JSON.parse(raw) as Partial<PersistedBotsFile>;
       if (Array.isArray(parsed.bots)) {
         this.cache = [...parsed.bots];
@@ -190,9 +190,9 @@ export class BuabotStore {
 
   private async save(): Promise<void> {
     if (this.cache === null) return;
-    await fs.mkdir(path.dirname(this.filePath), { recursive: true });
+    await NodeFSP.mkdir(NodePath.dirname(this.filePath), { recursive: true });
     const payload: PersistedBotsFile = { version: 1, bots: this.cache };
-    await fs.writeFile(this.filePath, JSON.stringify(payload, null, 2), "utf8");
+    await NodeFSP.writeFile(this.filePath, JSON.stringify(payload, null, 2), "utf8");
   }
 
   async list(): Promise<ReadonlyArray<BotRecord>> {
@@ -212,7 +212,7 @@ export class BuabotStore {
     readonly desktop?: Partial<BotDesktopConfig>;
   }): Promise<BotRecord> {
     const bots = await this.load();
-    const id = `bot-${crypto.randomUUID().slice(0, 8)}`;
+    const id = `bot-${NodeCrypto.randomUUID().slice(0, 8)}`;
     const now = new Date().toISOString();
     const name = input.name.trim() || "New Bot";
     const bot: BotRecord = {
@@ -247,7 +247,7 @@ export class BuabotStore {
       updatedAt: now,
       messages: [
         {
-          id: `msg-${crypto.randomUUID().slice(0, 8)}`,
+          id: `msg-${NodeCrypto.randomUUID().slice(0, 8)}`,
           role: "bot",
           content: `Hello! I'm ${name}. Start my mini-desktop to see my live screen, or type commands like \`/open https://github.com\`, \`/app terminal\`, \`/exec ls -la\`, or \`/shot\`.`,
           createdAt: now,
@@ -308,7 +308,7 @@ export class BuabotStore {
     const current = bots[index]!;
     const nextMessage: BotMessage = {
       ...message,
-      id: `msg-${crypto.randomUUID().slice(0, 8)}`,
+      id: `msg-${NodeCrypto.randomUUID().slice(0, 8)}`,
       createdAt: new Date().toISOString(),
     };
     const updated: BotRecord = {
