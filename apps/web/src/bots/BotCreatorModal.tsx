@@ -147,7 +147,7 @@ function BotCreatorForm({
       const parsed: unknown = JSON.parse(raw);
       const checked = validateAvatar(parsed);
       if (!checked.ok) {
-        setJsonError(checked.errors.map((err) => `${err.path}: ${err.message}`).join("; "));
+        setJsonError(checked.errors.join("; "));
         return;
       }
       setJsonError(null);

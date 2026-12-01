@@ -88,10 +88,14 @@ export interface CreateBotPayload {
 
 function resolveApiBase(): string {
   if (typeof window === "undefined") return "";
-  const desktopWsUrl = window.desktopBridge?.getLocalEnvironmentBootstrap?.()?.wsUrl;
-  if (desktopWsUrl) {
+  const bootstraps = window.desktopBridge?.getLocalEnvironmentBootstraps?.();
+  const primary = bootstraps?.find((entry) => entry.httpBaseUrl !== null) ?? bootstraps?.[0];
+  if (primary?.httpBaseUrl) {
+    return primary.httpBaseUrl.replace(/\/+$/, "");
+  }
+  if (primary?.wsBaseUrl) {
     try {
-      const parsed = new URL(desktopWsUrl);
+      const parsed = new URL(primary.wsBaseUrl);
       const protocol = parsed.protocol === "wss:" ? "https:" : "http:";
       return `${protocol}//${parsed.host}`;
     } catch {
