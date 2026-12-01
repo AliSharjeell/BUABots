@@ -34,10 +34,14 @@ function BotChatPane({ bot }: { readonly bot: BotRecord }) {
   const [draft, setDraft] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
 
+  const lastMessageId = bot.messages[bot.messages.length - 1]?.id ?? null;
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the DOM message list to the newest message when messages arrive
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [bot.id, bot.messages.length]);
+    if (lastMessageId !== null) {
+      endRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [lastMessageId]);
 
   const handleSend = async (textToSend?: string) => {
     const content = (textToSend ?? draft).trim();
@@ -49,7 +53,7 @@ function BotChatPane({ bot }: { readonly bot: BotRecord }) {
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
       {/* Messages timeline */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 scrollbar-gutter-both sm:px-6">
         <div className="mx-auto flex max-w-2xl flex-col gap-4">
           {bot.messages.map((message) => {
             const isUser = message.role === "user";
@@ -79,7 +83,7 @@ function BotChatPane({ bot }: { readonly bot: BotRecord }) {
                         : "border border-border bg-card/70 text-foreground",
                   )}
                 >
-                  <div className="whitespace-pre-wrap break-words text-[13px]">
+                  <div className="whitespace-pre-wrap break-words text-sm">
                     {message.content}
                   </div>
                   {message.output ? (
@@ -188,7 +192,7 @@ export function BotWorkspaceView() {
 
   if (!initialized) {
     return (
-      <SidebarInset role="main" className="h-dvh min-h-0 overflow-hidden bg-background">
+      <SidebarInset role="main" className="h-dvh min-h-0 overflow-hidden">
         <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">
           <T>Loading BUABot workspace...</T>
         </div>
@@ -198,7 +202,7 @@ export function BotWorkspaceView() {
 
   if (!activeBot) {
     return (
-      <SidebarInset role="main" className="h-dvh min-h-0 overflow-hidden bg-background">
+      <SidebarInset role="main" className="h-dvh min-h-0 overflow-hidden">
         <div
           className={cn(
             "flex h-[var(--workspace-topbar-height)] shrink-0 items-center border-b border-border px-4",
@@ -238,16 +242,16 @@ export function BotWorkspaceView() {
   }
 
   return (
-    <SidebarInset
-      role="main"
-      className="flex h-dvh min-h-0 flex-col overflow-hidden bg-background"
-    >
+    <SidebarInset role="main" className="flex h-dvh min-h-0 flex-col overflow-hidden">
       {/* Top T3-style Workspace Header */}
       <header
         className={cn(
           "flex h-[var(--workspace-topbar-height)] shrink-0 items-center justify-between gap-3 border-b border-border px-4",
-          isElectron && "drag-region pr-[var(--workspace-native-controls-inset)]",
+          isElectron && "drag-region",
         )}
+        style={
+          isElectron ? { paddingInlineEnd: "var(--workspace-native-controls-inset)" } : undefined
+        }
       >
         <div className="flex min-w-0 items-center gap-2.5 [-webkit-app-region:no-drag]">
           <div className="md:hidden">
