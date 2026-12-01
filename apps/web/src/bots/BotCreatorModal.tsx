@@ -258,7 +258,7 @@ function BotCreatorForm({
               <button
                 type="button"
                 onClick={handleRandomize}
-                title={gt("Randomize avatar")}
+                aria-label={gt("Randomize avatar")}
                 className="absolute right-2.5 bottom-2.5 flex items-center gap-1 rounded-lg border border-border bg-card/90 px-2 py-1 text-2xs font-medium text-muted-foreground shadow-sm hover:text-foreground"
               >
                 <DicesIcon className="size-3.5" />
