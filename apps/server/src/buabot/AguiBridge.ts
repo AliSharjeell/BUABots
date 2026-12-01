@@ -3,6 +3,8 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
+import { parseJsonOrNull, stringifyJson } from "./jsonCodec.ts";
+
 const DEFAULT_AGUI_URL = "http://127.0.0.1:7800";
 
 export interface AguiResources {
@@ -143,9 +145,10 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
           : method === "DELETE"
             ? HttpClientRequest.delete(url)
             : HttpClientRequest.get(url);
+      const encodedBody = body !== undefined ? yield* stringifyJson(body) : null;
       const req =
-        body !== undefined
-          ? HttpClientRequest.bodyText(baseReq, JSON.stringify(body), "application/json")
+        encodedBody !== null
+          ? HttpClientRequest.bodyText(baseReq, encodedBody, "application/json")
           : baseReq;
 
       const maybeRes = yield* client.execute(req).pipe(
@@ -157,14 +160,7 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
       }
       const res = maybeRes.value;
       const text = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
-      let parsed: unknown = null;
-      if (text.length > 0) {
-        try {
-          parsed = JSON.parse(text);
-        } catch {
-          parsed = { raw: text };
-        }
-      }
+      const parsed = text.length > 0 ? ((yield* parseJsonOrNull(text)) ?? { raw: text }) : null;
       if (res.status < 200 || res.status >= 300) {
         const detail =
           typeof parsed === "object" && parsed !== null && "detail" in parsed
@@ -335,21 +331,20 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
         `/api/guis/${encodeURIComponent(name)}/sync-back`,
       ),
 
-    screenshot: (name, maxWidth = 960) =>
-      Effect.gen(function* () {
-        const req = HttpClientRequest.get(
-          `${baseUrl}/api/guis/${encodeURIComponent(name)}/screenshot?fmt=png&max_width=${maxWidth}`,
-        );
-        const maybeRes = yield* client.execute(req).pipe(
-          Effect.timeoutOption(Duration.seconds(15)),
-          Effect.orElseSucceed(() => Option.none()),
-        );
-        if (Option.isNone(maybeRes)) return null;
-        const res = maybeRes.value;
-        if (res.status < 200 || res.status >= 300) return null;
-        const buffer = yield* res.arrayBuffer.pipe(Effect.orElseSucceed(() => null));
-        return buffer === null ? null : new Uint8Array(buffer);
-      }),
+    screenshot: Effect.fn("AguiBridge.screenshot")(function* (name: string, maxWidth = 960) {
+      const req = HttpClientRequest.get(
+        `${baseUrl}/api/guis/${encodeURIComponent(name)}/screenshot?fmt=png&max_width=${maxWidth}`,
+      );
+      const maybeRes = yield* client.execute(req).pipe(
+        Effect.timeoutOption(Duration.seconds(15)),
+        Effect.orElseSucceed(() => Option.none()),
+      );
+      if (Option.isNone(maybeRes)) return null;
+      const res = maybeRes.value;
+      if (res.status < 200 || res.status >= 300) return null;
+      const buffer = yield* res.arrayBuffer.pipe(Effect.orElseSucceed(() => null));
+      return buffer === null ? null : new Uint8Array(buffer);
+    }),
   };
 
   return handle;

@@ -14,6 +14,7 @@ import {
   type BotDesktopConfig,
   type BotRecord,
 } from "./BuabotStore.ts";
+import { parseJsonOrNull } from "./jsonCodec.ts";
 
 export const BUABOT_ROUTE_PREFIX = "/api/buabot";
 
@@ -30,14 +31,10 @@ const readJsonBody = Effect.fn("BuabotHttp.readJsonBody")(function* (
 ) {
   const raw = yield* request.text.pipe(Effect.orElseSucceed(() => ""));
   if (!raw.trim()) return {} as Record<string, unknown>;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return typeof parsed === "object" && parsed !== null
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {} as Record<string, unknown>;
-  }
+  const parsed = yield* parseJsonOrNull(raw);
+  return typeof parsed === "object" && parsed !== null
+    ? (parsed as Record<string, unknown>)
+    : {};
 });
 
 const runBotSlashCommand = Effect.fn("BuabotHttp.runBotSlashCommand")(function* (input: {
