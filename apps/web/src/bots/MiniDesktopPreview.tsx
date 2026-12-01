@@ -372,7 +372,7 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
       ) : null}
 
       {/* Main Live Mini-Desktop Stage */}
-      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[#070709]">
+      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-background">
         {isRunning ? (
           viewMode === "novnc" && novncUrl ? (
             <iframe
@@ -380,6 +380,7 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
               src={novncUrl}
               title={gt("{name} live mini-desktop", { name: bot.name })}
               className="h-full w-full border-0 bg-black"
+              sandbox="allow-same-origin allow-scripts allow-forms allow-pointer-lock"
               allow="clipboard-read; clipboard-write"
             />
           ) : (
