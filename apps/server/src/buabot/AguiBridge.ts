@@ -1,3 +1,8 @@
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import { HttpClient, HttpClientRequest } from "effect/http";
+
 const DEFAULT_AGUI_URL = "http://127.0.0.1:7800";
 
 export interface AguiResources {
@@ -48,33 +53,110 @@ export interface AguiGuiSession {
   } | null;
 }
 
-export class AguiBridge {
+export interface AguiJsonResult<T> {
+  readonly ok: boolean;
+  readonly status: number;
+  readonly data: T | null;
+  readonly error?: string;
+}
+
+export interface AguiBridgeHandle {
   readonly baseUrl: string;
+  readonly health: () => Effect.Effect<AguiHealthResponse>;
+  readonly listGuis: () => Effect.Effect<{
+    readonly ok: boolean;
+    readonly guis: ReadonlyArray<AguiGuiSession>;
+    readonly resources?: AguiResources;
+    readonly error?: string;
+  }>;
+  readonly getGui: (name: string) => Effect.Effect<AguiGuiSession | null>;
+  readonly spawnGui: (input: {
+    readonly name: string;
+    readonly agentId: string;
+    readonly width?: number;
+    readonly height?: number;
+    readonly url?: string;
+    readonly browser?: string;
+    readonly lite?: boolean;
+  }) => Effect.Effect<
+    AguiJsonResult<{ readonly gui: AguiGuiSession; readonly resource_warning?: string }>
+  >;
+  readonly stopGui: (name: string) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly openInGui: (
+    name: string,
+    input: {
+      readonly url?: string;
+      readonly app?: string;
+      readonly command?: string;
+      readonly agentId?: string;
+    },
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly execInGui: (
+    name: string,
+    input: { readonly command: string; readonly timeout?: number; readonly agentId?: string },
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly clickInGui: (
+    name: string,
+    input: {
+      readonly x: number;
+      readonly y: number;
+      readonly button?: string;
+      readonly clicks?: number;
+      readonly agentId?: string;
+    },
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly typeInGui: (
+    name: string,
+    input: { readonly text: string; readonly enter?: boolean; readonly agentId?: string },
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly pressKeyInGui: (
+    name: string,
+    input: { readonly keys: string; readonly agentId?: string },
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly windowAction: (
+    name: string,
+    input: { readonly action: string; readonly agentId?: string },
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly needHuman: (
+    name: string,
+    reason: string,
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly resumeHuman: (name: string) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly syncBack: (name: string) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly screenshot: (name: string, maxWidth?: number) => Effect.Effect<Uint8Array | null>;
+}
 
-  constructor(baseUrl?: string) {
-    this.baseUrl = (baseUrl?.trim() || DEFAULT_AGUI_URL).replace(/\/+$/, "");
-  }
+export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl?: string) {
+  const client = yield* HttpClient.HttpClient;
+  const baseUrl = (rawBaseUrl?.trim() || DEFAULT_AGUI_URL).replace(/\/+$/, "");
 
-  private async requestJson<T>(
+  const requestJson = <T>(
+    method: "GET" | "POST" | "DELETE",
     path: string,
-    init?: RequestInit,
-  ): Promise<{ readonly ok: boolean; readonly status: number; readonly data: T | null; readonly error?: string }> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 25_000);
-    try {
-      const response = await fetch(`${this.baseUrl}${path}`, {
-        ...init,
-        signal: controller.signal,
-        headers: {
-          ...(init?.body ? { "content-type": "application/json" } : {}),
-          ...(init?.headers instanceof Headers
-            ? Object.fromEntries(init.headers.entries())
-            : Array.isArray(init?.headers)
-              ? Object.fromEntries(init.headers)
-              : init?.headers),
-        },
-      });
-      const text = await response.text();
+    body?: Record<string, unknown>,
+  ): Effect.Effect<AguiJsonResult<T>> =>
+    Effect.gen(function* () {
+      const url = `${baseUrl}${path}`;
+      const baseReq =
+        method === "POST"
+          ? HttpClientRequest.post(url)
+          : method === "DELETE"
+            ? HttpClientRequest.delete(url)
+            : HttpClientRequest.get(url);
+      const req =
+        body !== undefined
+          ? HttpClientRequest.bodyText(baseReq, JSON.stringify(body), "application/json")
+          : baseReq;
+
+      const maybeRes = yield* client.execute(req).pipe(
+        Effect.timeoutOption(Duration.seconds(25)),
+        Effect.orElseSucceed(() => Option.none()),
+      );
+      if (Option.isNone(maybeRes)) {
+        return { ok: false, status: 503, data: null, error: "agent-gui-terminal daemon unreachable" };
+      }
+      const res = maybeRes.value;
+      const text = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
       let parsed: unknown = null;
       if (text.length > 0) {
         try {
@@ -83,82 +165,74 @@ export class AguiBridge {
           parsed = { raw: text };
         }
       }
-      if (!response.ok) {
+      if (res.status < 200 || res.status >= 300) {
         const detail =
           typeof parsed === "object" && parsed !== null && "detail" in parsed
             ? String((parsed as { detail: unknown }).detail)
-            : text || `HTTP ${response.status}`;
-        return { ok: false, status: response.status, data: null, error: detail };
+            : text || `HTTP ${res.status}`;
+        return { ok: false, status: res.status, data: null, error: detail };
       }
-      return { ok: true, status: response.status, data: parsed as T };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      return { ok: false, status: 503, data: null, error: message };
-    } finally {
-      clearTimeout(timer);
-    }
-  }
+      return { ok: true, status: res.status, data: parsed as T };
+    });
 
-  async health(): Promise<AguiHealthResponse> {
-    const result = await this.requestJson<Omit<AguiHealthResponse, "reachable" | "aguiUrl">>("/api/health");
-    if (!result.ok || result.data === null) {
-      return {
-        ok: false,
-        reachable: false,
-        aguiUrl: this.baseUrl,
-        error: result.error ?? "agent-gui-terminal daemon is not reachable",
-      };
-    }
-    return {
-      ...result.data,
-      ok: Boolean(result.data.ok),
-      reachable: true,
-      aguiUrl: this.baseUrl,
-    };
-  }
+  const handle: AguiBridgeHandle = {
+    baseUrl,
+    health: () =>
+      Effect.map(
+        requestJson<Omit<AguiHealthResponse, "reachable" | "aguiUrl">>("GET", "/api/health"),
+        (result): AguiHealthResponse => {
+          if (!result.ok || result.data === null) {
+            return {
+              ok: false,
+              reachable: false,
+              aguiUrl: baseUrl,
+              error: result.error ?? "agent-gui-terminal daemon is not reachable",
+            };
+          }
+          return {
+            ...result.data,
+            ok: Boolean(result.data.ok),
+            reachable: true,
+            aguiUrl: baseUrl,
+          };
+        },
+      ),
 
-  async listGuis(): Promise<{
-    readonly ok: boolean;
-    readonly guis: ReadonlyArray<AguiGuiSession>;
-    readonly resources?: AguiResources;
-    readonly error?: string;
-  }> {
-    const result = await this.requestJson<{
-      readonly guis?: ReadonlyArray<AguiGuiSession>;
-      readonly resources?: AguiResources;
-    }>("/api/guis");
-    if (!result.ok || result.data === null) {
-      return { ok: false, guis: [], ...(result.error ? { error: result.error } : {}) };
-    }
-    return {
-      ok: true,
-      guis: result.data.guis ?? [],
-      ...(result.data.resources ? { resources: result.data.resources } : {}),
-    };
-  }
+    listGuis: () =>
+      Effect.map(
+        requestJson<{
+          readonly guis?: ReadonlyArray<AguiGuiSession>;
+          readonly resources?: AguiResources;
+        }>("GET", "/api/guis"),
+        (result) => {
+          if (!result.ok || result.data === null) {
+            return { ok: false, guis: [], ...(result.error ? { error: result.error } : {}) };
+          }
+          return {
+            ok: true,
+            guis: result.data.guis ?? [],
+            ...(result.data.resources ? { resources: result.data.resources } : {}),
+          };
+        },
+      ),
 
-  async getGui(name: string): Promise<AguiGuiSession | null> {
-    const result = await this.requestJson<{ readonly gui?: AguiGuiSession }>(
-      `/api/guis/${encodeURIComponent(name)}`,
-    );
-    if (!result.ok || result.data === null) return null;
-    return result.data.gui ?? (result.data as unknown as AguiGuiSession);
-  }
+    getGui: (name) =>
+      Effect.map(
+        requestJson<{ readonly gui?: AguiGuiSession }>(
+          "GET",
+          `/api/guis/${encodeURIComponent(name)}`,
+        ),
+        (result) => {
+          if (!result.ok || result.data === null) return null;
+          return result.data.gui ?? (result.data as unknown as AguiGuiSession);
+        },
+      ),
 
-  async spawnGui(input: {
-    readonly name: string;
-    readonly agentId: string;
-    readonly width?: number;
-    readonly height?: number;
-    readonly url?: string;
-    readonly browser?: string;
-    readonly lite?: boolean;
-  }) {
-    return this.requestJson<{ readonly gui: AguiGuiSession; readonly resource_warning?: string }>(
-      "/api/guis",
-      {
-        method: "POST",
-        body: JSON.stringify({
+    spawnGui: (input) =>
+      requestJson<{ readonly gui: AguiGuiSession; readonly resource_warning?: string }>(
+        "POST",
+        "/api/guis",
+        {
           name: input.name,
           agent_id: input.agentId,
           width: input.width ?? 1280,
@@ -167,162 +241,116 @@ export class AguiBridge {
           browser: input.browser ?? "chrome",
           lite: input.lite ?? false,
           url: input.url || undefined,
-        }),
-      },
-    );
-  }
+        },
+      ),
 
-  async stopGui(name: string) {
-    return this.requestJson<Record<string, unknown>>(
-      `/api/guis/${encodeURIComponent(name)}`,
-      { method: "DELETE" },
-    );
-  }
+    stopGui: (name) =>
+      requestJson<Record<string, unknown>>("DELETE", `/api/guis/${encodeURIComponent(name)}`),
 
-  async openInGui(
-    name: string,
-    input: {
-      readonly url?: string;
-      readonly app?: string;
-      readonly command?: string;
-      readonly agentId?: string;
-    },
-  ) {
-    return this.requestJson<Record<string, unknown>>(
-      `/api/guis/${encodeURIComponent(name)}/open`,
-      {
-        method: "POST",
-        body: JSON.stringify({
+    openInGui: (name, input) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/guis/${encodeURIComponent(name)}/open`,
+        {
           url: input.url,
           app: input.app,
           command: input.command,
           agent_id: input.agentId,
-        }),
-      },
-    );
-  }
+        },
+      ),
 
-  async execInGui(
-    name: string,
-    input: { readonly command: string; readonly timeout?: number; readonly agentId?: string },
-  ) {
-    return this.requestJson<Record<string, unknown>>(
-      `/api/guis/${encodeURIComponent(name)}/exec`,
-      {
-        method: "POST",
-        body: JSON.stringify({
+    execInGui: (name, input) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/guis/${encodeURIComponent(name)}/exec`,
+        {
           command: input.command,
           timeout: input.timeout ?? 20,
           agent_id: input.agentId,
-        }),
-      },
-    );
-  }
+        },
+      ),
 
-  async clickInGui(
-    name: string,
-    input: { readonly x: number; readonly y: number; readonly button?: string; readonly clicks?: number; readonly agentId?: string },
-  ) {
-    return this.requestJson<Record<string, unknown>>(
-      `/api/guis/${encodeURIComponent(name)}/click`,
-      {
-        method: "POST",
-        body: JSON.stringify({
+    clickInGui: (name, input) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/guis/${encodeURIComponent(name)}/click`,
+        {
           x: input.x,
           y: input.y,
           button: input.button ?? "left",
           clicks: input.clicks ?? 1,
           smooth: true,
           agent_id: input.agentId,
-        }),
-      },
-    );
-  }
+        },
+      ),
 
-  async typeInGui(
-    name: string,
-    input: { readonly text: string; readonly enter?: boolean; readonly agentId?: string },
-  ) {
-    return this.requestJson<Record<string, unknown>>(
-      `/api/guis/${encodeURIComponent(name)}/type`,
-      {
-        method: "POST",
-        body: JSON.stringify({
+    typeInGui: (name, input) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/guis/${encodeURIComponent(name)}/type`,
+        {
           text: input.text,
           enter: input.enter ?? false,
           agent_id: input.agentId,
-        }),
-      },
-    );
-  }
+        },
+      ),
 
-  async pressKeyInGui(name: string, input: { readonly keys: string; readonly agentId?: string }) {
-    return this.requestJson<Record<string, unknown>>(
-      `/api/guis/${encodeURIComponent(name)}/key`,
-      {
-        method: "POST",
-        body: JSON.stringify({
+    pressKeyInGui: (name, input) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/guis/${encodeURIComponent(name)}/key`,
+        {
           keys: input.keys,
           agent_id: input.agentId,
-        }),
-      },
-    );
-  }
+        },
+      ),
 
-  async windowAction(name: string, input: { readonly action: string; readonly agentId?: string }) {
-    return this.requestJson<Record<string, unknown>>(
-      `/api/guis/${encodeURIComponent(name)}/window`,
-      {
-        method: "POST",
-        body: JSON.stringify({
+    windowAction: (name, input) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/guis/${encodeURIComponent(name)}/window`,
+        {
           action: input.action,
           agent_id: input.agentId,
-        }),
-      },
-    );
-  }
+        },
+      ),
 
-  async needHuman(name: string, reason: string) {
-    return this.requestJson<Record<string, unknown>>(
-      `/api/guis/${encodeURIComponent(name)}/need-human`,
-      {
-        method: "POST",
-        body: JSON.stringify({ reason }),
-      },
-    );
-  }
+    needHuman: (name, reason) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/guis/${encodeURIComponent(name)}/need-human`,
+        { reason },
+      ),
 
-  async resumeHuman(name: string) {
-    return this.requestJson<Record<string, unknown>>(
-      `/api/guis/${encodeURIComponent(name)}/resume`,
-      {
-        method: "POST",
-        body: JSON.stringify({}),
-      },
-    );
-  }
+    resumeHuman: (name) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/guis/${encodeURIComponent(name)}/resume`,
+        {},
+      ),
 
-  async syncBack(name: string) {
-    return this.requestJson<Record<string, unknown>>(
-      `/api/guis/${encodeURIComponent(name)}/sync-back`,
-      { method: "POST" },
-    );
-  }
+    syncBack: (name) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/guis/${encodeURIComponent(name)}/sync-back`,
+      ),
 
-  async screenshot(name: string, maxWidth = 960): Promise<Uint8Array | null> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15_000);
-    try {
-      const response = await fetch(
-        `${this.baseUrl}/api/guis/${encodeURIComponent(name)}/screenshot?fmt=png&max_width=${maxWidth}`,
-        { signal: controller.signal },
-      );
-      if (!response.ok) return null;
-      return new Uint8Array(await response.arrayBuffer());
-    } catch {
-      return null;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-}
+    screenshot: (name, maxWidth = 960) =>
+      Effect.gen(function* () {
+        const req = HttpClientRequest.get(
+          `${baseUrl}/api/guis/${encodeURIComponent(name)}/screenshot?fmt=png&max_width=${maxWidth}`,
+        );
+        const maybeRes = yield* client.execute(req).pipe(
+          Effect.timeoutOption(Duration.seconds(15)),
+          Effect.orElseSucceed(() => Option.none()),
+        );
+        if (Option.isNone(maybeRes)) return null;
+        const res = maybeRes.value;
+        if (res.status < 200 || res.status >= 300) return null;
+        const buffer = yield* res.arrayBuffer.pipe(Effect.orElseSucceed(() => null));
+        return buffer === null ? null : new Uint8Array(buffer);
+      }),
+  };
+
+  return handle;
+});
