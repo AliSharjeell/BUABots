@@ -132,44 +132,43 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
   const client = yield* HttpClient.HttpClient;
   const baseUrl = (rawBaseUrl?.trim() || DEFAULT_AGUI_URL).replace(/\/+$/, "");
 
-  const requestJson = <T>(
+  const requestJson = Effect.fn("AguiBridge.requestJson")(function* <T>(
     method: "GET" | "POST" | "DELETE",
     path: string,
     body?: Record<string, unknown>,
-  ): Effect.Effect<AguiJsonResult<T>> =>
-    Effect.gen(function* () {
-      const url = `${baseUrl}${path}`;
-      const baseReq =
-        method === "POST"
-          ? HttpClientRequest.post(url)
-          : method === "DELETE"
-            ? HttpClientRequest.delete(url)
-            : HttpClientRequest.get(url);
-      const encodedBody = body !== undefined ? yield* stringifyJson(body) : null;
-      const req =
-        encodedBody !== null
-          ? HttpClientRequest.bodyText(baseReq, encodedBody, "application/json")
-          : baseReq;
+  ): Effect.fn.Return<AguiJsonResult<T>> {
+    const url = `${baseUrl}${path}`;
+    const baseReq =
+      method === "POST"
+        ? HttpClientRequest.post(url)
+        : method === "DELETE"
+          ? HttpClientRequest.delete(url)
+          : HttpClientRequest.get(url);
+    const encodedBody = body !== undefined ? yield* stringifyJson(body) : null;
+    const req =
+      encodedBody !== null
+        ? HttpClientRequest.bodyText(baseReq, encodedBody, "application/json")
+        : baseReq;
 
-      const maybeRes = yield* client.execute(req).pipe(
-        Effect.timeoutOption(Duration.seconds(25)),
-        Effect.orElseSucceed(() => Option.none()),
-      );
-      if (Option.isNone(maybeRes)) {
-        return { ok: false, status: 503, data: null, error: "agent-gui-terminal daemon unreachable" };
-      }
-      const res = maybeRes.value;
-      const text = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
-      const parsed = text.length > 0 ? ((yield* parseJsonOrNull(text)) ?? { raw: text }) : null;
-      if (res.status < 200 || res.status >= 300) {
-        const detail =
-          typeof parsed === "object" && parsed !== null && "detail" in parsed
-            ? String((parsed as { detail: unknown }).detail)
-            : text || `HTTP ${res.status}`;
-        return { ok: false, status: res.status, data: null, error: detail };
-      }
-      return { ok: true, status: res.status, data: parsed as T };
-    });
+    const maybeRes = yield* client.execute(req).pipe(
+      Effect.timeoutOption(Duration.seconds(25)),
+      Effect.orElseSucceed(() => Option.none()),
+    );
+    if (Option.isNone(maybeRes)) {
+      return { ok: false, status: 503, data: null, error: "agent-gui-terminal daemon unreachable" };
+    }
+    const res = maybeRes.value;
+    const text = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
+    const parsed = text.length > 0 ? ((yield* parseJsonOrNull(text)) ?? { raw: text }) : null;
+    if (res.status < 200 || res.status >= 300) {
+      const detail =
+        typeof parsed === "object" && parsed !== null && "detail" in parsed
+          ? String((parsed as { detail: unknown }).detail)
+          : text || `HTTP ${res.status}`;
+      return { ok: false, status: res.status, data: null, error: detail };
+    }
+    return { ok: true, status: res.status, data: parsed as T };
+  });
 
   const handle: AguiBridgeHandle = {
     baseUrl,
