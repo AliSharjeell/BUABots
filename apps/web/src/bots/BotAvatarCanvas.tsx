@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { examples, getExample, type AvatarDefinition } from "open-bot-avatar";
 import { mountAvatar, type AvatarMaterial, type MountedAvatar } from "open-bot-avatar/dom";
 import { fluffy } from "open-bot-avatar/materials/fluffy";
@@ -51,14 +51,38 @@ export function BotAvatarCanvas({
   const hostRef = useRef<HTMLDivElement>(null);
   const mountedRef = useRef<MountedAvatar | null>(null);
 
-  const definition = useMemo(() => resolveAvatarDefinition(avatar), [avatar]);
-  const material = useMemo(() => resolveMaterial(avatar.material), [avatar.material]);
+  const definition = resolveAvatarDefinition(avatar);
+  const material = resolveMaterial(avatar.material);
+  const initialOptionsRef = useRef({
+    definition,
+    color: avatar.color,
+    eyeColor: avatar.eyeColor,
+    material,
+    depth: avatar.depth,
+    mood: avatar.mood,
+    state,
+    followPointer,
+    still,
+    label: definition.name,
+  });
 
-  // Mount and destroy the external open-bot-avatar canvas host lifecycle.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mounts and destroys the external open-bot-avatar canvas instance on the host DOM node
   useEffect(() => {
     const el = hostRef.current;
     if (!el) return;
     mountedRef.current = mountAvatar(el, {
+      ...initialOptionsRef.current,
+      still,
+    });
+    return () => {
+      mountedRef.current?.destroy();
+      mountedRef.current = null;
+    };
+  }, [still]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes reactive React props into the mounted open-bot-avatar DOM instance
+  useEffect(() => {
+    const nextOptions = {
       definition,
       color: avatar.color,
       eyeColor: avatar.eyeColor,
@@ -69,26 +93,9 @@ export function BotAvatarCanvas({
       followPointer,
       still,
       label: definition.name,
-    });
-    return () => {
-      mountedRef.current?.destroy();
-      mountedRef.current = null;
     };
-  }, [still]);
-
-  // Push live option updates into the mounted open-bot-avatar instance without remounting.
-  useEffect(() => {
-    mountedRef.current?.update({
-      definition,
-      color: avatar.color,
-      eyeColor: avatar.eyeColor,
-      material,
-      depth: avatar.depth,
-      mood: avatar.mood,
-      state,
-      followPointer,
-      label: definition.name,
-    });
+    initialOptionsRef.current = nextOptions;
+    mountedRef.current?.update(nextOptions);
   }, [
     definition,
     avatar.color,
@@ -98,6 +105,7 @@ export function BotAvatarCanvas({
     avatar.mood,
     state,
     followPointer,
+    still,
   ]);
 
   return (
