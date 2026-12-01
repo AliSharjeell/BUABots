@@ -99,8 +99,9 @@ export function BotSidebar() {
         </div>
       </div>
 
-      <SidebarContent className="min-h-0 flex-1 overflow-y-auto px-2.5 py-1">
-        <div className="mb-1.5 flex items-center justify-between px-1">
+      <SidebarContent className="min-h-0 flex-1 overflow-y-auto">
+        <div className="px-2.5 py-1">
+          <div className="mb-1.5 flex items-center justify-between px-1">
           <span className="text-3xs font-semibold tracking-wider text-sidebar-muted-foreground uppercase">
             {gt("Bots ({count})", { count: filteredBots.length })}
           </span>
@@ -223,6 +224,7 @@ export function BotSidebar() {
             })}
           </div>
         )}
+        </div>
       </SidebarContent>
 
       <SidebarChromeFooter />
