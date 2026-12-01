@@ -64,16 +64,16 @@ async function runBotSlashCommand(input: {
     return {
       reply: [
         "Available mini-desktop commands:",
-        "- `/start` — Boot my isolated Linux mini-desktop",
-        "- `/stop` — Stop my mini-desktop",
-        "- `/open <url>` — Open a URL in my Chrome browser",
-        "- `/app <chrome|terminal|files|notes|calculator>` — Launch a desktop app",
-        "- `/exec <command>` — Run a shell command inside my X11 desktop",
-        "- `/type <text>` — Type text into the focused window",
-        "- `/key <combo>` — Press a key or shortcut (e.g. `Return`, `ctrl+l`)",
-        "- `/click <x> <y>` — Click coordinates on my screen",
-        "- `/tile <left|right|maximize|tile-2>` — Tile windows Hyprland-style",
-        "- `/shot` — Capture a fresh screenshot right into chat",
+        "- `/start`: Boot my isolated Linux mini-desktop",
+        "- `/stop`: Stop my mini-desktop",
+        "- `/open <url>`: Open a URL in my Chrome browser",
+        "- `/app <chrome|terminal|files|notes|calculator>`: Launch a desktop app",
+        "- `/exec <command>`: Run a shell command inside my X11 desktop",
+        "- `/type <text>`: Type text into the focused window",
+        "- `/key <combo>`: Press a key or shortcut (e.g. `Return`, `ctrl+l`)",
+        "- `/click <x> <y>`: Click coordinates on my screen",
+        "- `/tile <left|right|maximize|tile-2>`: Tile windows Hyprland-style",
+        "- `/shot`: Capture a fresh screenshot right into chat",
       ].join("\n"),
     };
   }
@@ -201,7 +201,7 @@ async function runBotSlashCommand(input: {
     const res = await input.agui.openInGui(session, { url: normalizedUrl, agentId: input.bot.id });
     if (!res.ok) return { reply: `I tried opening ${normalizedUrl}, but got: ${res.error}` };
     return {
-      reply: `Done — opened **${normalizedUrl}** on my mini-desktop! Watch the live preview on the right.`,
+      reply: `Done: opened **${normalizedUrl}** on my mini-desktop. Watch the live preview on the right.`,
       screenshotUrl: `/api/buabot/bots/${encodeURIComponent(input.bot.id)}/desktop/screenshot?ts=${Date.now()}`,
     };
   }
