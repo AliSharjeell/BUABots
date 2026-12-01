@@ -171,8 +171,26 @@ function getIconOption(
   });
 }
 
-function getInitialWindowBackgroundColor(shouldUseDarkColors: boolean): string {
+function getInitialWindowBackgroundColor(
+  shouldUseDarkColors: boolean,
+  platform?: NodeJS.Platform,
+): string {
+  if (platform === "win32" || platform === "darwin") {
+    return "#00000000";
+  }
   return shouldUseDarkColors ? "#000000" : "#ffffff";
+}
+
+function getWindowGlassOptions(
+  platform: NodeJS.Platform,
+): Partial<Electron.BrowserWindowConstructorOptions> {
+  if (platform === "win32") {
+    return { backgroundMaterial: "acrylic" };
+  }
+  if (platform === "darwin") {
+    return { vibrancy: "under-window", visualEffectState: "active" };
+  }
+  return {};
 }
 
 type DisplayBounds = Pick<Electron.Rectangle, "x" | "y" | "width" | "height">;
@@ -368,7 +386,10 @@ function syncWindowAppearance(
       return;
     }
 
-    window.setBackgroundColor(getInitialWindowBackgroundColor(shouldUseDarkColors));
+    window.setBackgroundColor(getInitialWindowBackgroundColor(shouldUseDarkColors, platform));
+    if (platform === "win32" && typeof window.setBackgroundMaterial === "function") {
+      window.setBackgroundMaterial("acrylic");
+    }
     const { titleBarOverlay } = getWindowTitleBarOptions(shouldUseDarkColors, platform);
     if (hasTitleBarOverlay && typeof titleBarOverlay === "object") {
       window.setTitleBarOverlay(titleBarOverlay);
@@ -497,7 +518,8 @@ export const make = Effect.gen(function* () {
       show: false,
       autoHideMenuBar: true,
       ...(environment.platform === "darwin" ? { disableAutoHideCursor: true } : {}),
-      backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors),
+      backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors, environment.platform),
+      ...getWindowGlassOptions(environment.platform),
       ...iconOption,
       title: environment.displayName,
       ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform),
