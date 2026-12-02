@@ -4,10 +4,8 @@ import { Glass } from "glisse";
 import { T, useGT } from "gt-react";
 import {
   PencilIcon,
-  PlayIcon,
   PlusIcon,
   SearchIcon,
-  SquareIcon,
   Trash2Icon,
 } from "lucide-react";
 
@@ -28,13 +26,10 @@ export function BotSidebar() {
   const selectedBotId = useBotStore((s) => s.selectedBotId);
   const aguiReachable = useBotStore((s) => s.aguiReachable);
   const initialized = useBotStore((s) => s.initialized);
-  const desktopBusyBotIds = useBotStore((s) => s.desktopBusyBotIds);
   const refreshBots = useBotStore((s) => s.refreshBots);
   const selectBot = useBotStore((s) => s.selectBot);
   const openCreator = useBotStore((s) => s.openCreator);
   const deleteBot = useBotStore((s) => s.deleteBot);
-  const startDesktop = useBotStore((s) => s.startDesktop);
-  const stopDesktop = useBotStore((s) => s.stopDesktop);
 
   const [query, setQuery] = useState("");
 
@@ -134,7 +129,6 @@ export function BotSidebar() {
             {filteredBots.map((bot) => {
               const active = pathname === "/" && selectedBotId === bot.id;
               const isRunning = bot.liveDesktop !== null;
-              const isBusy = Boolean(desktopBusyBotIds[bot.id]);
               return (
                 <div
                   key={bot.id}
@@ -187,21 +181,6 @@ export function BotSidebar() {
                     className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
                     onClick={(event) => event.stopPropagation()}
                   >
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      aria-label={isRunning ? gt("Stop mini-desktop") : gt("Start mini-desktop")}
-                      onClick={() =>
-                        void (isRunning ? stopDesktop(bot.id) : startDesktop(bot.id))
-                      }
-                      className="flex size-6 items-center justify-center rounded-md text-sidebar-muted-foreground hover:bg-white/10 hover:text-sidebar-foreground disabled:opacity-40"
-                    >
-                      {isRunning ? (
-                        <SquareIcon className="size-3 text-destructive" />
-                      ) : (
-                        <PlayIcon className="size-3 text-success" />
-                      )}
-                    </button>
                     <button
                       type="button"
                       aria-label={gt("Edit bot")}
