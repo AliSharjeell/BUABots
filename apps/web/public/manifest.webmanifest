@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "BUABot",
-  "short_name": "BUABot",
+  "name": "BUA Bots",
+  "short_name": "BUA Bots",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
