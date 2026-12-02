@@ -64,24 +64,8 @@ export function BotSidebar() {
     <div className="flex h-full min-h-0 flex-col">
       <SidebarChromeHeader isElectron={isElectron} />
 
-      <div className="flex flex-col gap-2 px-2.5 pb-2">
-        <Glass
-          variant="regular"
-          interactive
-          className="rounded-xl"
-          style={{ borderRadius: 12 }}
-        >
-          <button
-            type="button"
-            onClick={() => openCreator(null)}
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-sidebar-foreground transition-colors"
-          >
-            <PlusIcon className="size-3.5" />
-            <T>New Bot</T>
-          </button>
-        </Glass>
-
-        <div className="buabot-glass-card flex items-center gap-2 rounded-full px-3 py-1.5">
+      <div className="flex items-center gap-1.5 px-2.5 pb-2">
+        <div className="buabot-glass-card flex min-w-0 flex-1 items-center gap-2 rounded-full px-3 py-1.5">
           <SearchIcon className="size-3.5 shrink-0 text-sidebar-muted-foreground" />
           <input
             type="text"
@@ -91,6 +75,22 @@ export function BotSidebar() {
             className="w-full bg-transparent text-xs text-sidebar-foreground outline-none placeholder:text-sidebar-muted-foreground"
           />
         </div>
+
+        <Glass
+          variant="regular"
+          interactive
+          className="shrink-0 rounded-full"
+          style={{ borderRadius: 999 }}
+        >
+          <button
+            type="button"
+            onClick={() => openCreator(null)}
+            aria-label={gt("New Bot")}
+            className="buabot-glass-pill flex size-8 items-center justify-center rounded-full text-sidebar-foreground transition-colors"
+          >
+            <PlusIcon className="size-4" />
+          </button>
+        </Glass>
       </div>
 
       <SidebarContent className="min-h-0 flex-1 overflow-y-auto">
