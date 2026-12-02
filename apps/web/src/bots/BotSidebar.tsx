@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { Glass } from "glisse";
 import { T, useGT } from "gt-react";
 import {
   PencilIcon,
@@ -76,21 +75,14 @@ export function BotSidebar() {
           />
         </div>
 
-        <Glass
-          variant="regular"
-          interactive
-          className="shrink-0 rounded-full"
-          style={{ borderRadius: 999 }}
+        <button
+          type="button"
+          onClick={() => openCreator(null)}
+          aria-label={gt("New Bot")}
+          className="buabot-glass-card flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-sidebar-foreground transition-colors"
         >
-          <button
-            type="button"
-            onClick={() => openCreator(null)}
-            aria-label={gt("New Bot")}
-            className="buabot-glass-pill flex size-8 items-center justify-center rounded-full text-sidebar-foreground transition-colors"
-          >
-            <PlusIcon className="size-4" />
-          </button>
-        </Glass>
+          <PlusIcon className="size-4" />
+        </button>
       </div>
 
       <SidebarContent className="min-h-0 flex-1 overflow-y-auto">
