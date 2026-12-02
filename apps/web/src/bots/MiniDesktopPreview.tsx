@@ -40,7 +40,9 @@ export function MiniDesktopPreview({
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const cursorRef = useRef<MiniDesktopCursorController | null>(null);
+  const hudTimerRef = useRef<number | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [liveHudAction, setLiveHudAction] = useState<string | null>(null);
   const [desktopError, setDesktopError] = useState<string | null>(null);
 
   const desktop = bot.liveDesktop;
@@ -90,23 +92,42 @@ export function MiniDesktopPreview({
               ? controller.mapDesktopPoint(parsed.x, parsed.y, desktopWidth, desktopHeight)
               : undefined;
           const kind = parsed.event ?? "move";
+          const hudLabel =
+            parsed.label ??
+            (kind === "key" && parsed.key
+              ? gt("Key: {key}", { key: parsed.key })
+              : kind === "move"
+                ? null
+                : kind);
+          if (hudLabel) {
+            setLiveHudAction(hudLabel);
+            if (hudTimerRef.current !== null) window.clearTimeout(hudTimerRef.current);
+            hudTimerRef.current = window.setTimeout(() => {
+              setLiveHudAction(null);
+            }, 3400);
+          }
+
           if (kind === "click") {
             void controller.animateClick(
               pt ?? controller.mapDesktopPoint(640, 360, desktopWidth, desktopHeight),
+              parsed.label ? { label: parsed.label } : {},
             );
           } else if (kind === "double_click") {
             void controller.animateClick(
               pt ?? controller.mapDesktopPoint(640, 360, desktopWidth, desktopHeight),
-              { clickCount: 2 },
+              { clickCount: 2, ...(parsed.label ? { label: parsed.label } : {}) },
             );
           } else if (kind === "right_click") {
             void controller.animateClick(
               pt ?? controller.mapDesktopPoint(640, 360, desktopWidth, desktopHeight),
-              { label: gt("Right Click") },
+              { label: parsed.label ?? gt("Right Click") },
             );
           } else if (kind === "scroll" || kind === "scroll_up" || kind === "scroll_down") {
             const dir = parsed.direction ?? (kind === "scroll_up" ? "up" : "down");
-            void controller.animateScroll(dir, pt ? { x: pt.x, y: pt.y } : {});
+            void controller.animateScroll(dir, {
+              ...(pt ? { x: pt.x, y: pt.y } : {}),
+              ...(parsed.label ? { label: parsed.label } : {}),
+            });
           } else if (kind === "type" || kind === "fill") {
             void controller.animateTyping(kind, pt, parsed.label);
           } else if (kind === "key") {
@@ -132,6 +153,10 @@ export function MiniDesktopPreview({
 
     return () => {
       es?.close();
+      if (hudTimerRef.current !== null) {
+        window.clearTimeout(hudTimerRef.current);
+        hudTimerRef.current = null;
+      }
       controller.destroy();
       if (cursorRef.current === controller) {
         cursorRef.current = null;
@@ -314,6 +339,12 @@ export function MiniDesktopPreview({
             ) : null}
           </div>
         )}
+        {isRunning && liveHudAction ? (
+          <div className="buabot-glass-pill pointer-events-none absolute bottom-3 left-3 z-40 flex items-center gap-2 rounded-full px-3 py-1 text-2xs font-medium text-foreground shadow-md">
+            <span className="size-1.5 rounded-full bg-info" />
+            <span className="max-w-[240px] truncate">{liveHudAction}</span>
+          </div>
+        ) : null}
       </div>
     </div>
   );
