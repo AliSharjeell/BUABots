@@ -6,7 +6,6 @@ import {
   Columns2Icon,
   MessageSquareIcon,
   MonitorIcon,
-  PencilIcon,
   PlusIcon,
 } from "lucide-react";
 
@@ -316,15 +315,6 @@ export function BotWorkspaceView() {
               <T>Chat</T>
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() => openCreator(activeBot.id)}
-            className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted"
-          >
-            <PencilIcon className="size-3" />
-            <T>Edit Bot</T>
-          </button>
         </div>
       </header>
 
