@@ -21,6 +21,7 @@ import {
 import { cn } from "../lib/utils";
 import { BotAvatarCanvas } from "./BotAvatarCanvas";
 import { useBotStore } from "./botStore";
+import { MiniDesktopCursorController } from "./miniDesktopCursor";
 import { buabotApi, buabotApiUrl, type BotRecord } from "./types";
 
 function buildLiveNovncUrl(rawUrl: string | undefined, port: number | undefined): string | null {
@@ -53,6 +54,7 @@ export function MiniDesktopPreview({
   const busy = useBotStore((s) => Boolean(s.desktopBusyBotIds[bot.id]));
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const cursorRef = useRef<MiniDesktopCursorController | null>(null);
   const [viewMode, setViewMode] = useState<"novnc" | "snapshot">("novnc");
   const [urlInput, setUrlInput] = useState(bot.desktop.defaultUrl);
   const [execInput, setExecInput] = useState("");
@@ -85,6 +87,84 @@ export function MiniDesktopPreview({
     return () => window.clearInterval(timer);
   }, [bot.id, isRunning, refreshBotDesktop]);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mounts the connected agent cursor overlay and subscribes to live agui SSE cursor events while the mini-desktop runs
+  useEffect(() => {
+    if (!isRunning || !stageRef.current) return;
+    const controller = new MiniDesktopCursorController(stageRef.current);
+    controller.ensureMounted();
+    cursorRef.current = controller;
+
+    const desktopWidth = desktop?.width ?? bot.desktop.width;
+    const desktopHeight = desktop?.height ?? bot.desktop.height;
+    const sessionName = bot.desktop.sessionName;
+
+    let es: EventSource | null = null;
+    try {
+      es = new EventSource(buabotApiUrl("/agui/events"));
+      es.onmessage = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.data) as {
+            readonly type?: string;
+            readonly name?: string;
+            readonly x?: number;
+            readonly y?: number;
+            readonly event?: string;
+            readonly label?: string;
+            readonly key?: string;
+            readonly direction?: "up" | "down" | "top" | "bottom" | "element";
+          };
+          if (parsed.type !== "cursor" || parsed.name !== sessionName) return;
+          const pt =
+            typeof parsed.x === "number" && typeof parsed.y === "number"
+              ? controller.mapDesktopPoint(parsed.x, parsed.y, desktopWidth, desktopHeight)
+              : undefined;
+          const kind = parsed.event ?? "move";
+          if (kind === "click") {
+            void controller.animateClick(pt ?? controller.mapDesktopPoint(640, 360, desktopWidth, desktopHeight));
+          } else if (kind === "double_click") {
+            void controller.animateClick(pt ?? controller.mapDesktopPoint(640, 360, desktopWidth, desktopHeight), {
+              clickCount: 2,
+            });
+          } else if (kind === "right_click") {
+            void controller.animateClick(pt ?? controller.mapDesktopPoint(640, 360, desktopWidth, desktopHeight), {
+              label: gt("Right Click"),
+            });
+          } else if (kind === "scroll" || kind === "scroll_up" || kind === "scroll_down") {
+            const dir =
+              parsed.direction ?? (kind === "scroll_up" ? "up" : "down");
+            void controller.animateScroll(dir, pt ? { x: pt.x, y: pt.y } : {});
+          } else if (kind === "type" || kind === "fill") {
+            void controller.animateTyping(kind, pt, parsed.label);
+          } else if (kind === "key") {
+            controller.animateKey(parsed.key ?? parsed.label ?? "Enter");
+          } else if (kind === "navigate") {
+            controller.animateNavigate(parsed.label);
+          } else if (kind === "upload") {
+            controller.animateUpload(parsed.label);
+          } else if (kind === "inspect") {
+            controller.animateInspect(parsed.label);
+          } else if (kind === "wait") {
+            controller.animateWait(900, parsed.label);
+          } else if (pt) {
+            void controller.moveTo(pt.x, pt.y);
+          }
+        } catch {
+          // Ignore malformed SSE frames.
+        }
+      };
+    } catch {
+      // EventSource unavailable in environment.
+    }
+
+    return () => {
+      es?.close();
+      controller.destroy();
+      if (cursorRef.current === controller) {
+        cursorRef.current = null;
+      }
+    };
+  }, [bot.desktop.height, bot.desktop.sessionName, bot.desktop.width, desktop?.height, desktop?.width, gt, isRunning]);
+
   const showNotice = (text: string) => {
     setActionNotice(text);
     window.setTimeout(() => {
@@ -110,35 +190,46 @@ export function MiniDesktopPreview({
     }
   };
 
+  const triggerSnapshotRefresh = () => {
+    cursorRef.current?.setTemporarilyHidden(true);
+    setSnapshotTick((t) => t + 1);
+    window.setTimeout(() => {
+      cursorRef.current?.setTemporarilyHidden(false);
+    }, 260);
+  };
+
   const handleOpenUrl = async (event: React.FormEvent) => {
     event.preventDefault();
     const raw = urlInput.trim();
     if (!raw) return;
     const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    cursorRef.current?.animateNavigate(gt("Opening URL"));
     try {
       await buabotApi.openInDesktop(bot.id, { url: normalized });
       showNotice(gt("Opened {url}", { url: normalized }));
-      setSnapshotTick((t) => t + 1);
+      triggerSnapshotRefresh();
     } catch (error) {
       showNotice(error instanceof Error ? error.message : String(error));
     }
   };
 
   const handleLaunchApp = async (app: string) => {
+    cursorRef.current?.animateInspect(gt("Launch {app}", { app }));
     try {
       await buabotApi.openInDesktop(bot.id, { app });
       showNotice(gt("Launched {app}", { app }));
-      setSnapshotTick((t) => t + 1);
+      triggerSnapshotRefresh();
     } catch (error) {
       showNotice(error instanceof Error ? error.message : String(error));
     }
   };
 
   const handleTile = async (action: string) => {
+    cursorRef.current?.animateInspect(gt("Layout: {action}", { action }));
     try {
       await buabotApi.windowAction(bot.id, action);
       showNotice(gt("Layout: {action}", { action }));
-      setSnapshotTick((t) => t + 1);
+      triggerSnapshotRefresh();
     } catch (error) {
       showNotice(error instanceof Error ? error.message : String(error));
     }
@@ -164,12 +255,13 @@ export function MiniDesktopPreview({
     const command = execInput.trim();
     if (!command) return;
     setExecBusy(true);
+    void cursorRef.current?.animateTyping("type", undefined, gt("Exec"));
     try {
       const res = await buabotApi.execInDesktop(bot.id, command);
       const out = [res.stdout, res.stderr].filter(Boolean).join("\n").trim();
       setExecOutput(out || `(exit ${res.returncode ?? 0})`);
       setExecInput("");
-      setSnapshotTick((t) => t + 1);
+      triggerSnapshotRefresh();
     } catch (error) {
       setExecOutput(error instanceof Error ? error.message : String(error));
     } finally {
