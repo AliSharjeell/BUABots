@@ -23,6 +23,7 @@ describe("BuabotStore", () => {
 
       const initial = yield* store.list();
       expect(initial.map((b) => b.name)).toEqual(["Atlas", "Pixel"]);
+      expect(initial.every((b) => b.messages.length === 0)).toBe(true);
 
       const created = yield* store.create({
         name: "Nova",
@@ -33,6 +34,7 @@ describe("BuabotStore", () => {
       expect(created.name).toBe("Nova");
       expect(created.avatar.material).toBe("glass");
       expect(created.desktop.lite).toBe(true);
+      expect(created.messages).toEqual([]);
 
       const updated = yield* store.update(created.id, { role: "Browser QA", status: "working" });
       expect(updated?.role).toBe("Browser QA");
