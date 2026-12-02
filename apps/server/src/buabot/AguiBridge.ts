@@ -247,6 +247,7 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
 
     spawnGui: Effect.fn("AguiBridge.spawnGui")(function* (input) {
       yield* ensureDaemon();
+      const startupUrl = input.url?.trim() ?? "";
       // Do not lock an exclusive agent_id lease on spawn so any provider CLI/agent driving this bot can control the desktop.
       return yield* requestJson<{ readonly gui: AguiGuiSession; readonly resource_warning?: string }>(
         "POST",
@@ -255,10 +256,10 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
           name: input.name,
           width: input.width ?? 1280,
           height: input.height ?? 800,
-          launch_browser: true,
+          launch_browser: startupUrl.length > 0,
           browser: input.browser ?? "chrome",
           lite: input.lite ?? false,
-          url: input.url || undefined,
+          ...(startupUrl.length > 0 ? { url: startupUrl } : {}),
         },
       );
     }),
