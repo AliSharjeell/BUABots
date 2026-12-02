@@ -25,6 +25,14 @@ interface BotStoreState {
   closeCreator: () => void;
   createBot: (payload: CreateBotPayload) => Promise<BotRecord>;
   updateBot: (id: string, patch: Partial<CreateBotPayload>) => Promise<BotRecord>;
+  linkBotThread: (
+    id: string,
+    link: {
+      readonly linkedEnvironmentId: string | null;
+      readonly linkedProjectId: string | null;
+      readonly linkedThreadId: string | null;
+    },
+  ) => Promise<BotRecord>;
   deleteBot: (id: string) => Promise<void>;
   sendMessage: (id: string, content: string) => Promise<void>;
   startDesktop: (id: string) => Promise<void>;
@@ -123,6 +131,14 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
       bots: state.bots.map((item) => (item.id === id ? bot : item)),
       creatorOpen: false,
       editingBotId: null,
+    }));
+    return bot;
+  },
+
+  linkBotThread: async (id, link) => {
+    const { bot } = await buabotApi.updateBot(id, link);
+    set((state) => ({
+      bots: state.bots.map((item) => (item.id === id ? bot : item)),
     }));
     return bot;
   },

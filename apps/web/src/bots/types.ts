@@ -72,6 +72,10 @@ export interface BotRecord {
   readonly status: BotAvatarState;
   readonly avatar: BotAvatarConfig;
   readonly desktop: BotDesktopConfig;
+  readonly workspacePath?: string;
+  readonly linkedProjectId?: string | null;
+  readonly linkedThreadId?: string | null;
+  readonly linkedEnvironmentId?: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly messages: ReadonlyArray<BotMessage>;
@@ -142,7 +146,15 @@ export const buabotApi = {
       body: JSON.stringify(payload),
     }),
 
-  updateBot: (id: string, patch: Partial<CreateBotPayload> & { readonly status?: BotAvatarState }) =>
+  updateBot: (
+    id: string,
+    patch: Partial<CreateBotPayload> & {
+      readonly status?: BotAvatarState;
+      readonly linkedProjectId?: string | null;
+      readonly linkedThreadId?: string | null;
+      readonly linkedEnvironmentId?: string | null;
+    },
+  ) =>
     apiJson<{ readonly bot: BotRecord }>(`/bots/${encodeURIComponent(id)}`, {
       method: "PATCH",
       body: JSON.stringify(patch),
