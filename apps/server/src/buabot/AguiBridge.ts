@@ -87,6 +87,7 @@ export interface AguiBridgeHandle {
     AguiJsonResult<{ readonly gui: AguiGuiSession; readonly resource_warning?: string }>
   >;
   readonly stopGui: (name: string) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly releaseGui: (name: string) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
   readonly openInGui: (
     name: string,
     input: {
@@ -246,12 +247,12 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
 
     spawnGui: Effect.fn("AguiBridge.spawnGui")(function* (input) {
       yield* ensureDaemon();
+      // Do not lock an exclusive agent_id lease on spawn so any provider CLI/agent driving this bot can control the desktop.
       return yield* requestJson<{ readonly gui: AguiGuiSession; readonly resource_warning?: string }>(
         "POST",
         "/api/guis",
         {
           name: input.name,
-          agent_id: input.agentId,
           width: input.width ?? 1280,
           height: input.height ?? 800,
           launch_browser: true,
@@ -263,7 +264,17 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
     }),
 
     stopGui: (name) =>
-      requestJson<Record<string, unknown>>("DELETE", `/api/guis/${encodeURIComponent(name)}`),
+      requestJson<Record<string, unknown>>(
+        "DELETE",
+        `/api/guis/${encodeURIComponent(name)}?force=true`,
+      ),
+
+    releaseGui: (name) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/guis/${encodeURIComponent(name)}/release`,
+        { force: true },
+      ),
 
     openInGui: (name, input) =>
       requestJson<Record<string, unknown>>(
@@ -273,7 +284,6 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
           url: input.url,
           app: input.app,
           command: input.command,
-          agent_id: input.agentId,
         },
       ),
 
@@ -284,7 +294,6 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
         {
           command: input.command,
           timeout: input.timeout ?? 20,
-          agent_id: input.agentId,
         },
       ),
 
@@ -298,7 +307,6 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
           button: input.button ?? "left",
           clicks: input.clicks ?? 1,
           smooth: true,
-          agent_id: input.agentId,
         },
       ),
 
@@ -309,7 +317,6 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
         {
           text: input.text,
           enter: input.enter ?? false,
-          agent_id: input.agentId,
         },
       ),
 
@@ -319,7 +326,6 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
         `/api/guis/${encodeURIComponent(name)}/key`,
         {
           keys: input.keys,
-          agent_id: input.agentId,
         },
       ),
 
@@ -329,7 +335,6 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
         `/api/guis/${encodeURIComponent(name)}/window`,
         {
           action: input.action,
-          agent_id: input.agentId,
         },
       ),
 
