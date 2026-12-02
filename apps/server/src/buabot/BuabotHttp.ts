@@ -380,7 +380,11 @@ export const layer = Layer.unwrap(
       }
 
       if (rest === "/desktop" && method === "GET") {
-        const liveDesktop = yield* agui.getGui(bot.desktop.sessionName);
+        let liveDesktop = yield* agui.getGui(bot.desktop.sessionName);
+        if (liveDesktop?.lease?.agent_id === bot.id) {
+          yield* agui.releaseGui(bot.desktop.sessionName);
+          liveDesktop = (yield* agui.getGui(bot.desktop.sessionName)) ?? liveDesktop;
+        }
         return jsonResponse({
           running: liveDesktop !== null,
           sessionName: bot.desktop.sessionName,
@@ -390,8 +394,12 @@ export const layer = Layer.unwrap(
 
       if (rest === "/desktop/start" && method === "POST") {
         const body = yield* readJsonBody(request);
-        const existing = yield* agui.getGui(bot.desktop.sessionName);
+        let existing = yield* agui.getGui(bot.desktop.sessionName);
         if (existing) {
+          if (existing.lease?.agent_id === bot.id) {
+            yield* agui.releaseGui(bot.desktop.sessionName);
+            existing = (yield* agui.getGui(bot.desktop.sessionName)) ?? existing;
+          }
           return jsonResponse({ ok: true, desktop: existing });
         }
         const spawned = yield* agui.spawnGui({
