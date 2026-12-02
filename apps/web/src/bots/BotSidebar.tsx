@@ -24,7 +24,6 @@ export function BotSidebar() {
 
   const bots = useBotStore((s) => s.bots);
   const selectedBotId = useBotStore((s) => s.selectedBotId);
-  const aguiReachable = useBotStore((s) => s.aguiReachable);
   const initialized = useBotStore((s) => s.initialized);
   const refreshBots = useBotStore((s) => s.refreshBots);
   const selectBot = useBotStore((s) => s.selectBot);
@@ -82,13 +81,13 @@ export function BotSidebar() {
           </button>
         </Glass>
 
-        <div className="buabot-glass-card flex items-center gap-2 rounded-lg px-2.5 py-1.5">
+        <div className="buabot-glass-card flex items-center gap-2 rounded-full px-3 py-1.5">
           <SearchIcon className="size-3.5 shrink-0 text-sidebar-muted-foreground" />
           <input
             type="text"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={gt("Filter bots...")}
+            placeholder={gt("Search")}
             className="w-full bg-transparent text-xs text-sidebar-foreground outline-none placeholder:text-sidebar-muted-foreground"
           />
         </div>
@@ -96,113 +95,98 @@ export function BotSidebar() {
 
       <SidebarContent className="min-h-0 flex-1 overflow-y-auto">
         <div className="px-2.5 py-1">
-          <div className="mb-1.5 flex items-center justify-between px-1">
-          <span className="text-3xs font-semibold tracking-wider text-sidebar-muted-foreground uppercase">
-            {gt("Bots ({count})", { count: filteredBots.length })}
-          </span>
-          <span
-            className={cn(
-              "flex items-center gap-1 text-3xs font-medium",
-              aguiReachable ? "text-success-foreground" : "text-sidebar-muted-foreground",
-            )}
-          >
-            <span
-              className={cn(
-                "size-1.5 rounded-full",
-                aguiReachable ? "bg-success" : "bg-sidebar-muted-foreground/50",
+          {filteredBots.length === 0 ? (
+            <div className="rounded-xl px-3 py-5 text-center text-xs text-sidebar-muted-foreground">
+              {bots.length === 0 ? (
+                <T>No bots yet. Click New Bot to create one.</T>
+              ) : (
+                <T>No bots match your search.</T>
               )}
-            />
-            {aguiReachable ? gt("Mini-OS Ready") : gt("Mini-OS Idle")}
-          </span>
-        </div>
-
-        {filteredBots.length === 0 ? (
-          <div className="buabot-glass-card rounded-xl px-3 py-5 text-center text-xs text-sidebar-muted-foreground">
-            {bots.length === 0 ? (
-              <T>No bots yet. Click New Bot to create one.</T>
-            ) : (
-              <T>No bots match your filter.</T>
-            )}
-          </div>
-        ) : (
-          <div className="flex flex-col gap-1.5">
-            {filteredBots.map((bot) => {
-              const active = pathname === "/" && selectedBotId === bot.id;
-              const isRunning = bot.liveDesktop !== null;
-              return (
-                <div
-                  key={bot.id}
-                  data-active={active ? "true" : "false"}
-                  className="buabot-glass-card group relative flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 transition-all"
-                  onClick={() => handleSelectBot(bot.id)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      handleSelectBot(bot.id);
-                    }
-                  }}
-                  role="button"
-                  tabIndex={0}
-                >
-                  <div className="relative shrink-0">
-                    <BotAvatarCanvas
-                      avatar={bot.avatar}
-                      state={bot.status}
-                      size={34}
-                      still={!active}
-                    />
-                    <span
-                      className={cn(
-                        "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-background",
-                        !isRunning
-                          ? "bg-muted-foreground/45"
-                          : bot.liveDesktop?.human_needed
-                            ? "bg-warning"
-                            : "bg-success",
-                      )}
-                    />
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate text-xs font-semibold text-sidebar-foreground">
-                        {bot.name}
-                      </span>
-                      {bot.liveDesktop?.display ? (
-                        <span className="rounded bg-black/25 px-1 py-0.25 font-mono text-3xs text-sidebar-muted-foreground">
-                          {bot.liveDesktop.display}
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="truncate text-2xs text-sidebar-muted-foreground">{bot.role}</p>
-                  </div>
-
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1">
+              {filteredBots.map((bot) => {
+                const active = pathname === "/" && selectedBotId === bot.id;
+                const isRunning = bot.liveDesktop !== null;
+                return (
                   <div
-                    className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
-                    onClick={(event) => event.stopPropagation()}
+                    key={bot.id}
+                    data-active={active ? "true" : "false"}
+                    className={cn(
+                      "group relative flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 transition-all",
+                      active
+                        ? "buabot-glass-card"
+                        : "border border-transparent bg-transparent hover:bg-white/6",
+                    )}
+                    onClick={() => handleSelectBot(bot.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        handleSelectBot(bot.id);
+                      }
+                    }}
+                    role="button"
+                    tabIndex={0}
                   >
-                    <button
-                      type="button"
-                      aria-label={gt("Edit bot")}
-                      onClick={() => openCreator(bot.id)}
-                      className="flex size-6 items-center justify-center rounded-md text-sidebar-muted-foreground hover:bg-white/10 hover:text-sidebar-foreground"
+                    <div className="relative shrink-0">
+                      <BotAvatarCanvas
+                        avatar={bot.avatar}
+                        state={bot.status}
+                        size={34}
+                        still={!active}
+                      />
+                      <span
+                        className={cn(
+                          "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-background",
+                          !isRunning
+                            ? "bg-muted-foreground/45"
+                            : bot.liveDesktop?.human_needed
+                              ? "bg-warning"
+                              : "bg-success",
+                        )}
+                      />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-xs font-semibold text-sidebar-foreground">
+                          {bot.name}
+                        </span>
+                        {bot.liveDesktop?.display ? (
+                          <span className="rounded bg-black/25 px-1 py-0.25 font-mono text-3xs text-sidebar-muted-foreground">
+                            {bot.liveDesktop.display}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="truncate text-2xs text-sidebar-muted-foreground">{bot.role}</p>
+                    </div>
+
+                    <div
+                      className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+                      onClick={(event) => event.stopPropagation()}
                     >
-                      <PencilIcon className="size-3" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={gt("Delete bot")}
-                      onClick={() => void deleteBot(bot.id)}
-                      className="flex size-6 items-center justify-center rounded-md text-sidebar-muted-foreground hover:bg-destructive/15 hover:text-destructive"
-                    >
-                      <Trash2Icon className="size-3" />
-                    </button>
+                      <button
+                        type="button"
+                        aria-label={gt("Edit bot")}
+                        onClick={() => openCreator(bot.id)}
+                        className="flex size-6 items-center justify-center rounded-md text-sidebar-muted-foreground hover:bg-white/10 hover:text-sidebar-foreground"
+                      >
+                        <PencilIcon className="size-3" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={gt("Delete bot")}
+                        onClick={() => void deleteBot(bot.id)}
+                        className="flex size-6 items-center justify-center rounded-md text-sidebar-muted-foreground hover:bg-destructive/15 hover:text-destructive"
+                      >
+                        <Trash2Icon className="size-3" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                );
+              })}
+            </div>
+          )}
         </div>
       </SidebarContent>
 
