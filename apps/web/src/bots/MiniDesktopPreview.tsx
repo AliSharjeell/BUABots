@@ -203,11 +203,6 @@ export function MiniDesktopPreview({
           <span className="truncate font-mono text-xs font-medium text-foreground">
             {bot.desktop.sessionName}
           </span>
-          {desktop?.display ? (
-            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-2xs text-muted-foreground">
-              {desktop.display}
-            </span>
-          ) : null}
           {typeof desktop?.rss_mb === "number" ? (
             <span className="hidden shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-2xs text-muted-foreground lg:inline">
               {`${Math.round(desktop.rss_mb)} MiB`}
