@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Glass } from "glisse";
 import { T, useGT } from "gt-react";
 import {
   CalculatorIcon,
@@ -17,6 +18,7 @@ import {
   TerminalIcon,
 } from "lucide-react";
 
+import { cn } from "../lib/utils";
 import { BotAvatarCanvas } from "./BotAvatarCanvas";
 import { useBotStore } from "./botStore";
 import { buabotApi, buabotApiUrl, type BotRecord } from "./types";
@@ -36,7 +38,13 @@ function buildLiveNovncUrl(rawUrl: string | undefined, port: number | undefined)
   }
 }
 
-export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
+export function MiniDesktopPreview({
+  bot,
+  isResizing = false,
+}: {
+  readonly bot: BotRecord;
+  readonly isResizing?: boolean;
+}) {
   const gt = useGT();
   const startDesktop = useBotStore((s) => s.startDesktop);
   const stopDesktop = useBotStore((s) => s.stopDesktop);
@@ -44,12 +52,14 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
   const resources = useBotStore((s) => s.resources);
   const busy = useBotStore((s) => Boolean(s.desktopBusyBotIds[bot.id]));
 
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const [viewMode, setViewMode] = useState<"novnc" | "snapshot">("novnc");
   const [urlInput, setUrlInput] = useState(bot.desktop.defaultUrl);
   const [execInput, setExecInput] = useState("");
   const [execOutput, setExecOutput] = useState<string | null>(null);
   const [execBusy, setExecBusy] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [desktopError, setDesktopError] = useState<string | null>(null);
   const [frameKey, setFrameKey] = useState(0);
   const [snapshotTick, setSnapshotTick] = useState(0);
 
@@ -79,7 +89,25 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
     setActionNotice(text);
     window.setTimeout(() => {
       setActionNotice((current) => (current === text ? null : current));
-    }, 2500);
+    }, 2800);
+  };
+
+  const handleStartDesktop = async () => {
+    setDesktopError(null);
+    try {
+      await startDesktop(bot.id);
+    } catch (error) {
+      setDesktopError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const handleStopDesktop = async () => {
+    setDesktopError(null);
+    try {
+      await stopDesktop(bot.id);
+    } catch (error) {
+      setDesktopError(error instanceof Error ? error.message : String(error));
+    }
   };
 
   const handleOpenUrl = async (event: React.FormEvent) => {
@@ -179,32 +207,36 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
           ) : null}
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           {isRunning ? (
             <>
-              <div className="flex rounded-md border border-border bg-muted/50 p-0.5 text-2xs">
+              <div className="buabot-glass-segment flex rounded-full p-0.5 text-2xs">
                 <button
                   type="button"
+                  data-active={viewMode === "novnc" ? "true" : "false"}
                   onClick={() => setViewMode("novnc")}
-                  className={`rounded px-2 py-0.5 font-medium transition-colors ${
+                  className={cn(
+                    "rounded-full px-2.5 py-0.5 font-medium transition-colors",
                     viewMode === "novnc"
-                      ? "bg-background text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
+                      ? "buabot-glass-pill text-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
                 >
                   <T>Live VNC</T>
                 </button>
                 <button
                   type="button"
+                  data-active={viewMode === "snapshot" ? "true" : "false"}
                   onClick={() => {
                     setViewMode("snapshot");
                     setSnapshotTick((t) => t + 1);
                   }}
-                  className={`rounded px-2 py-0.5 font-medium transition-colors ${
+                  className={cn(
+                    "rounded-full px-2.5 py-0.5 font-medium transition-colors",
                     viewMode === "snapshot"
-                      ? "bg-background text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
+                      ? "buabot-glass-pill text-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
                 >
                   <T>Snapshot</T>
                 </button>
@@ -213,11 +245,12 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
               <button
                 type="button"
                 onClick={handleToggleHuman}
-                className={`flex items-center gap-1 rounded-md border px-2 py-1 text-2xs font-medium transition-colors ${
+                className={cn(
+                  "buabot-glass-pill flex items-center gap-1 rounded-full px-2.5 py-1 text-2xs font-medium",
                   desktop.human_needed
-                    ? "border-warning/40 bg-warning/15 text-warning-foreground"
-                    : "border-border bg-card text-muted-foreground hover:text-foreground"
-                }`}
+                    ? "text-warning-foreground"
+                    : "text-foreground/90 hover:text-foreground",
+                )}
               >
                 <HandIcon className="size-3" />
                 {desktop.human_needed ? <T>Hand Back</T> : <T>Take Control</T>}
@@ -231,7 +264,7 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
                   setSnapshotTick((t) => t + 1);
                   void refreshBotDesktop(bot.id);
                 }}
-                className="flex size-7 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:text-foreground"
+                className="buabot-glass-pill flex size-7 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
               >
                 <RefreshCwIcon className="size-3.5" />
               </button>
@@ -242,7 +275,7 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
                   target="_blank"
                   rel="noreferrer"
                   aria-label={gt("Open mini-desktop in external browser")}
-                  className="flex size-7 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:text-foreground"
+                  className="buabot-glass-pill flex size-7 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
                 >
                   <ExternalLinkIcon className="size-3.5" />
                 </a>
@@ -251,32 +284,34 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void stopDesktop(bot.id)}
-                className="flex items-center gap-1 rounded-md border border-destructive/30 bg-destructive/10 px-2 py-1 text-2xs font-medium text-destructive hover:bg-destructive/20 disabled:opacity-50"
+                onClick={() => void handleStopDesktop()}
+                className="buabot-glass-pill flex items-center gap-1 rounded-full px-2.5 py-1 text-2xs font-medium text-destructive disabled:opacity-50"
               >
                 <SquareIcon className="size-3" />
                 <T>Stop</T>
               </button>
             </>
           ) : (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void startDesktop(bot.id)}
-              className="flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-            >
-              <PlayIcon className="size-3" />
-              {busy ? <T>Booting...</T> : <T>Start Mini-Desktop</T>}
-            </button>
+            <Glass variant="regular" interactive className="rounded-full" style={{ borderRadius: 999 }}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleStartDesktop()}
+                className="buabot-glass-pill flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-foreground disabled:opacity-50"
+              >
+                <PlayIcon className="size-3" />
+                {busy ? <T>Booting...</T> : <T>Start Mini-Desktop</T>}
+              </button>
+            </Glass>
           )}
         </div>
       </div>
 
       {/* URL + App Launcher + Tiling Bar (when running) */}
       {isRunning ? (
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-card/50 px-3 py-1.5">
-          <form onSubmit={handleOpenUrl} className="flex min-w-[180px] flex-1 items-center gap-1">
-            <div className="flex flex-1 items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1">
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-card/40 px-3 py-1.5">
+          <form onSubmit={handleOpenUrl} className="flex min-w-[180px] flex-1 items-center gap-1.5">
+            <div className="buabot-glass-segment flex flex-1 items-center gap-1.5 rounded-full px-2.5 py-1">
               <GlobeIcon className="size-3 shrink-0 text-muted-foreground" />
               <input
                 type="text"
@@ -288,7 +323,7 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
             </div>
             <button
               type="submit"
-              className="rounded-md border border-border bg-muted px-2 py-1 text-2xs font-medium text-foreground hover:bg-accent"
+              className="buabot-glass-pill rounded-full px-2.5 py-1 text-2xs font-medium text-foreground"
             >
               <T>Go</T>
             </button>
@@ -299,7 +334,7 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
               type="button"
               aria-label={gt("Open Chrome")}
               onClick={() => void handleLaunchApp("chrome")}
-              className="flex size-6.5 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:text-foreground"
+              className="buabot-glass-pill flex size-6.5 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
             >
               <GlobeIcon className="size-3.5" />
             </button>
@@ -307,7 +342,7 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
               type="button"
               aria-label={gt("Open Terminal")}
               onClick={() => void handleLaunchApp("terminal")}
-              className="flex size-6.5 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:text-foreground"
+              className="buabot-glass-pill flex size-6.5 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
             >
               <TerminalIcon className="size-3.5" />
             </button>
@@ -315,7 +350,7 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
               type="button"
               aria-label={gt("Open Files")}
               onClick={() => void handleLaunchApp("files")}
-              className="flex size-6.5 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:text-foreground"
+              className="buabot-glass-pill flex size-6.5 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
             >
               <FolderIcon className="size-3.5" />
             </button>
@@ -323,7 +358,7 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
               type="button"
               aria-label={gt("Open Notes")}
               onClick={() => void handleLaunchApp("notes")}
-              className="flex size-6.5 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:text-foreground"
+              className="buabot-glass-pill flex size-6.5 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
             >
               <NotebookPenIcon className="size-3.5" />
             </button>
@@ -331,7 +366,7 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
               type="button"
               aria-label={gt("Open Calculator")}
               onClick={() => void handleLaunchApp("calculator")}
-              className="flex size-6.5 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:text-foreground"
+              className="buabot-glass-pill flex size-6.5 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
             >
               <CalculatorIcon className="size-3.5" />
             </button>
@@ -340,7 +375,7 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
               type="button"
               aria-label={gt("Tile two windows")}
               onClick={() => void handleTile("tile-2")}
-              className="flex size-6.5 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:text-foreground"
+              className="buabot-glass-pill flex size-6.5 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
             >
               <Columns2Icon className="size-3.5" />
             </button>
@@ -348,7 +383,7 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
               type="button"
               aria-label={gt("Maximize active window")}
               onClick={() => void handleTile("maximize")}
-              className="flex size-6.5 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:text-foreground"
+              className="buabot-glass-pill flex size-6.5 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
             >
               <Maximize2Icon className="size-3.5" />
             </button>
@@ -356,7 +391,7 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
               type="button"
               aria-label={gt("Refresh snapshot")}
               onClick={() => setSnapshotTick((t) => t + 1)}
-              className="flex size-6.5 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:text-foreground"
+              className="buabot-glass-pill flex size-6.5 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
             >
               <CameraIcon className="size-3.5" />
             </button>
@@ -371,14 +406,20 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
       ) : null}
 
       {/* Main Live Mini-Desktop Stage */}
-      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-background">
+      <div
+        ref={stageRef}
+        className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-background"
+      >
         {isRunning ? (
           viewMode === "novnc" && novncUrl ? (
             <iframe
               key={`${bot.id}-${frameKey}-${novncUrl}`}
               src={novncUrl}
               title={gt("{name} live mini-desktop", { name: bot.name })}
-              className="h-full w-full border-0 bg-black"
+              className={cn(
+                "h-full w-full border-0 bg-black",
+                isResizing && "pointer-events-none",
+              )}
               sandbox="allow-same-origin allow-scripts allow-forms allow-pointer-lock"
               allow="clipboard-read; clipboard-write"
             />
@@ -392,21 +433,14 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
             />
           )
         ) : (
-          <div className="flex max-w-sm flex-col items-center gap-4 px-6 text-center">
-            <div className="flex size-24 items-center justify-center rounded-2xl border border-border bg-card/80 shadow-lg">
-              <BotAvatarCanvas avatar={bot.avatar} state={bot.status} size={76} followPointer />
-            </div>
-            <div className="space-y-1">
-              <h3 className="text-sm font-semibold text-foreground">
-                {gt("{name}'s Personal Mini-Desktop", { name: bot.name })}
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                <T>
-                  Isolated Linux mini-OS (Xvfb, Openbox, Chrome, noVNC) powered by
-                  agent-gui-terminal. Watch and interact live without stealing your mouse.
-                </T>
-              </p>
-            </div>
+          <div className="flex max-w-sm flex-col items-center gap-3 px-6 text-center">
+            <BotAvatarCanvas avatar={bot.avatar} state={bot.status} size={84} followPointer />
+            <h3 className="text-sm font-semibold text-foreground">
+              {gt("{name}'s Personal Mini-Desktop", { name: bot.name })}
+            </h3>
+            {desktopError ? (
+              <p className="max-w-xs text-2xs text-destructive">{desktopError}</p>
+            ) : null}
             {resources?.mem_available_mb !== undefined && resources?.mem_total_mb !== undefined ? (
               <p className="font-mono text-3xs text-muted-foreground">
                 {`${Math.round(resources.mem_available_mb)}/${Math.round(resources.mem_total_mb)} MiB free`}
@@ -438,7 +472,7 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
             <button
               type="submit"
               disabled={execBusy || !execInput.trim()}
-              className="rounded-md border border-border bg-muted px-2.5 py-1 text-2xs font-medium text-foreground hover:bg-accent disabled:opacity-40"
+              className="buabot-glass-pill rounded-full px-3 py-1 text-2xs font-medium text-foreground disabled:opacity-40"
             >
               {execBusy ? <T>Running...</T> : <T>Exec</T>}
             </button>
