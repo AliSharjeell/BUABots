@@ -272,7 +272,7 @@ export function MiniDesktopPreview({
         style={isRunning ? { containerType: "size" } : undefined}
         className={cn(
           "relative flex min-h-0 flex-1 items-center justify-center overflow-hidden",
-          isRunning ? "bg-[#09090b]" : "bg-background",
+          isRunning ? "bg-black" : "bg-background",
         )}
       >
         {isRunning ? (
@@ -285,7 +285,7 @@ export function MiniDesktopPreview({
                 width: `min(100cqw, calc(100cqh * ${frameWidth} / ${frameHeight}))`,
                 height: `min(100cqh, calc(100cqw * ${frameHeight} / ${frameWidth}))`,
               }}
-              className={cn("border-0 bg-[#09090b]", isResizing && "pointer-events-none")}
+              className={cn("border-0 bg-black", isResizing && "pointer-events-none")}
               sandbox="allow-same-origin allow-scripts allow-forms allow-pointer-lock"
               allow="clipboard-read; clipboard-write"
             />
