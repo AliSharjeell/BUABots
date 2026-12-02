@@ -46,6 +46,8 @@ export function MiniDesktopPreview({
   const desktop = bot.liveDesktop;
   const isRunning = desktop !== null;
   const novncUrl = buildLiveNovncUrl(desktop?.novnc_url, desktop?.novnc_port);
+  const frameWidth = desktop?.width ?? bot.desktop.width;
+  const frameHeight = desktop?.height ?? bot.desktop.height;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls running mini-desktop telemetry (RSS, display, human_needed) while active
   useEffect(() => {
@@ -267,7 +269,11 @@ export function MiniDesktopPreview({
       {/* Full-height Live Mini-Desktop Stage */}
       <div
         ref={stageRef}
-        className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-background"
+        style={isRunning ? { containerType: "size" } : undefined}
+        className={cn(
+          "relative flex min-h-0 flex-1 items-center justify-center overflow-hidden",
+          isRunning ? "bg-[#09090b]" : "bg-background",
+        )}
       >
         {isRunning ? (
           novncUrl ? (
@@ -275,10 +281,11 @@ export function MiniDesktopPreview({
               key={`${bot.id}-${novncUrl}`}
               src={novncUrl}
               title={gt("{name} live mini-desktop", { name: bot.name })}
-              className={cn(
-                "h-full w-full border-0 bg-black",
-                isResizing && "pointer-events-none",
-              )}
+              style={{
+                width: `min(100cqw, calc(100cqh * ${frameWidth} / ${frameHeight}))`,
+                height: `min(100cqh, calc(100cqw * ${frameHeight} / ${frameWidth}))`,
+              }}
+              className={cn("border-0 bg-[#09090b]", isResizing && "pointer-events-none")}
               sandbox="allow-same-origin allow-scripts allow-forms allow-pointer-lock"
               allow="clipboard-read; clipboard-write"
             />
