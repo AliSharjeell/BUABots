@@ -571,7 +571,7 @@ export const layer = Layer.unwrap(
       if (rest === "/desktop/need-human" && method === "POST") {
         const body = yield* readJsonBody(request);
         const reason =
-          typeof body.reason === "string" ? body.reason : "Human control requested from BUABot";
+          typeof body.reason === "string" ? body.reason : "Human control requested from BUA Bots";
         const res = yield* agui.needHuman(bot.desktop.sessionName, reason);
         if (res.ok) yield* store.update(botId, { status: "waiting" });
         return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
