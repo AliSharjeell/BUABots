@@ -61,6 +61,8 @@ export interface BotRecord {
   readonly status: BotAvatarState;
   readonly avatar: BotAvatarConfig;
   readonly desktop: BotDesktopConfig;
+  readonly workspacePath?: string | undefined;
+  readonly linkedProjectId?: string | null | undefined;
   readonly linkedThreadId?: string | null | undefined;
   readonly linkedEnvironmentId?: string | null | undefined;
   readonly createdAt: string;
@@ -192,6 +194,7 @@ export interface BuabotStoreHandle {
       readonly status: BotAvatarState;
       readonly avatar: Partial<BotAvatarConfig>;
       readonly desktop: Partial<BotDesktopConfig>;
+      readonly linkedProjectId: string | null;
       readonly linkedThreadId: string | null;
       readonly linkedEnvironmentId: string | null;
     }>,
@@ -203,15 +206,73 @@ export interface BuabotStoreHandle {
   readonly remove: (id: string) => Effect.Effect<BotRecord | null>;
 }
 
+function buildBotAgentsMarkdown(bot: BotRecord): string {
+  const session = bot.desktop.sessionName;
+  return [
+    `# ${bot.name} (${bot.role})`,
+    "",
+    `You are **${bot.name}**, a BUABot autonomous agent operating inside your own personal Linux mini-desktop (\`${session}\`).`,
+    "The user is watching your live mini-desktop right beside this chat.",
+    "",
+    "## Bot Instructions",
+    bot.instructions || "Assist the user by operating your isolated mini-desktop and workspace.",
+    "",
+    "## Personal Mini-Desktop (`agent-gui-terminal` / `agui`)",
+    `- Session name: \`${session}\``,
+    `- Default resolution: \`${bot.desktop.width}x${bot.desktop.height}\``,
+    `- Default startup URL: \`${bot.desktop.defaultUrl}\``,
+    `- Local daemon API: \`http://127.0.0.1:7800\``,
+    "",
+    "When the user asks you to browse the web, open an app, click, type, inspect something visually, or run GUI workflows, drive YOUR dedicated mini-desktop using `agui` CLI commands (or the REST API at `http://127.0.0.1:7800/api/guis/" +
+      session +
+      "`):",
+    "",
+    "```bash",
+    `# Boot your mini-desktop if not already running`,
+    `agui spawn --name ${session} --agent ${bot.id} --width ${bot.desktop.width} --height ${bot.desktop.height} --url "${bot.desktop.defaultUrl}"`,
+    "",
+    `# Open a URL or desktop app (chrome, terminal, files, notes, calculator)`,
+    `agui open ${session} --url "https://example.com"`,
+    `agui open ${session} --app terminal`,
+    "",
+    `# Drive mouse, keyboard, and window tiling`,
+    `agui click ${session} 640 400`,
+    `agui type ${session} "hello world" --enter`,
+    `agui key ${session} "ctrl+l"`,
+    `agui window ${session} tile-2`,
+    "",
+    `# Run shell commands inside your X11 desktop or capture a screenshot`,
+    `agui exec ${session} "uname -a"`,
+    `agui shot ${session} -o ./latest-screen.png`,
+    "",
+    `# Ask the user to step in for 2FA/login/CAPTCHA`,
+    `agui need-human ${session} --reason "Please complete login"`,
+    "```",
+    "",
+    "Always target your own session (`" + session + "`) and never touch other bots' sessions.",
+    "",
+  ].join("\n");
+}
+
 export const makeBuabotStore = Effect.fn("BuabotStore.make")(function* (stateDir: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const filePath = path.join(stateDir, "buabot-bots.json");
+  const workspacesRoot = path.join(stateDir, "bot-workspaces");
   let cache: BotRecord[] | null = null;
 
   const nowIso = Effect.map(Clock.currentTimeMillis, (ms) =>
     DateTime.formatIso(DateTime.makeUnsafe(ms)),
   );
+
+  const ensureBotWorkspace = Effect.fn("BuabotStore.ensureBotWorkspace")(function* (bot: BotRecord) {
+    const workspacePath = bot.workspacePath || path.join(workspacesRoot, bot.id);
+    yield* fs.makeDirectory(workspacePath, { recursive: true }).pipe(Effect.ignore);
+    const guide = buildBotAgentsMarkdown(bot);
+    yield* fs.writeFileString(path.join(workspacePath, "AGENTS.md"), guide).pipe(Effect.ignore);
+    yield* fs.writeFileString(path.join(workspacePath, "CLAUDE.md"), guide).pipe(Effect.ignore);
+    return workspacePath;
+  });
 
   const save = Effect.fn("BuabotStore.save")(function* () {
     if (cache === null) return;
@@ -227,12 +288,22 @@ export const makeBuabotStore = Effect.fn("BuabotStore.make")(function* (stateDir
     if (raw.length > 0) {
       const parsed = (yield* parseJsonOrNull(raw)) as Partial<PersistedBotsFile> | null;
       if (parsed && Array.isArray(parsed.bots)) {
-        cache = [...parsed.bots];
+        const hydrated: BotRecord[] = [];
+        for (const entry of parsed.bots) {
+          const workspacePath = yield* ensureBotWorkspace(entry);
+          hydrated.push({ ...entry, workspacePath });
+        }
+        cache = hydrated;
         return cache;
       }
     }
     const iso = yield* nowIso;
-    cache = [...createStarterBots(iso)];
+    const starters: BotRecord[] = [];
+    for (const starter of createStarterBots(iso)) {
+      const workspacePath = yield* ensureBotWorkspace(starter);
+      starters.push({ ...starter, workspacePath });
+    }
+    cache = starters;
     yield* save();
     return cache;
   });
@@ -273,6 +344,7 @@ export const makeBuabotStore = Effect.fn("BuabotStore.make")(function* (stateDir
           autoStart: input.desktop?.autoStart ?? false,
           browser: input.desktop?.browser?.trim() || "chrome",
         },
+        linkedProjectId: null,
         linkedThreadId: null,
         linkedEnvironmentId: null,
         createdAt: iso,
@@ -281,14 +353,16 @@ export const makeBuabotStore = Effect.fn("BuabotStore.make")(function* (stateDir
           {
             id: makeId("msg", nowMs),
             role: "bot",
-            content: `Hello! I'm ${name}. Start my mini-desktop to see my live screen, or type commands like \`/open https://github.com\`, \`/app terminal\`, \`/exec ls -la\`, or \`/shot\`.`,
+            content: `Hello! I'm ${name}. Start my mini-desktop to see my live screen, or chat with me using Antigravity, Codex, or Claude Code.`,
             createdAt: iso,
           },
         ],
       };
-      bots.unshift(bot);
+      const workspacePath = yield* ensureBotWorkspace(bot);
+      const botWithWorkspace: BotRecord = { ...bot, workspacePath };
+      bots.unshift(botWithWorkspace);
       yield* save();
-      return bot;
+      return botWithWorkspace;
     }),
     update: Effect.fn("BuabotStore.update")(function* (id, patch) {
       const bots = yield* load();
@@ -305,6 +379,8 @@ export const makeBuabotStore = Effect.fn("BuabotStore.make")(function* (stateDir
         status: patch.status ?? current.status,
         avatar: patch.avatar ? { ...current.avatar, ...patch.avatar } : current.avatar,
         desktop: patch.desktop ? { ...current.desktop, ...patch.desktop } : current.desktop,
+        linkedProjectId:
+          patch.linkedProjectId !== undefined ? patch.linkedProjectId : current.linkedProjectId,
         linkedThreadId:
           patch.linkedThreadId !== undefined ? patch.linkedThreadId : current.linkedThreadId,
         linkedEnvironmentId:
@@ -313,9 +389,11 @@ export const makeBuabotStore = Effect.fn("BuabotStore.make")(function* (stateDir
             : current.linkedEnvironmentId,
         updatedAt: iso,
       };
-      bots[index] = updated;
+      const workspacePath = yield* ensureBotWorkspace(updated);
+      const savedBot: BotRecord = { ...updated, workspacePath };
+      bots[index] = savedBot;
       yield* save();
-      return updated;
+      return savedBot;
     }),
     appendMessage: Effect.fn("BuabotStore.appendMessage")(function* (id, message) {
       const bots = yield* load();
