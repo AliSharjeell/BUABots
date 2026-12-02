@@ -133,12 +133,21 @@ export class MiniDesktopCursorController {
     desktopX: number,
     desktopY: number,
     desktopWidth = 1280,
-    desktopHeight = 720,
+    desktopHeight = 800,
   ): CursorPoint {
     const { width, height } = this.getStageSize();
     const safeW = Math.max(1, desktopWidth);
     const safeH = Math.max(1, desktopHeight);
-    return this.clampPoint((desktopX / safeW) * width, (desktopY / safeH) * height);
+    // Project into the centered aspect-fit viewport that noVNC resize=scale renders.
+    const scale = Math.min(width / safeW, height / safeH);
+    const renderW = safeW * scale;
+    const renderH = safeH * scale;
+    const offsetX = (width - renderW) / 2;
+    const offsetY = (height - renderH) / 2;
+    return this.clampPoint(
+      offsetX + (desktopX / safeW) * renderW,
+      offsetY + (desktopY / safeH) * renderH,
+    );
   }
 
   public ensureMounted(): boolean {
