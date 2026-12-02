@@ -3,7 +3,7 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { HttpClient, HttpClientRequest, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import * as ServerConfig from "../config.ts";
 import { requestUrl } from "../requestUrl.ts";
@@ -241,6 +241,7 @@ export const layer = Layer.unwrap(
     );
     const store = yield* makeBuabotStore(config.stateDir);
     const agui = yield* makeAguiBridge(aguiUrl);
+    const httpClient = yield* HttpClient.HttpClient;
 
     const handler = Effect.fn("BuabotHttp.handler")(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
@@ -260,6 +261,27 @@ export const layer = Layer.unwrap(
       }
       if (method === "GET" && subPath === "/agui/guis") {
         return jsonResponse(yield* agui.listGuis());
+      }
+      if (method === "GET" && subPath === "/agui/events") {
+        const upstream = yield* httpClient
+          .execute(HttpClientRequest.get(`${agui.baseUrl}/api/events`))
+          .pipe(Effect.orElseSucceed(() => null));
+        if (!upstream || upstream.status < 200 || upstream.status >= 300) {
+          return HttpServerResponse.text(": agui offline\n\n", {
+            status: 200,
+            contentType: "text/event-stream",
+            headers: { "cache-control": "no-cache", "x-accel-buffering": "no" },
+          });
+        }
+        return HttpServerResponse.stream(upstream.stream, {
+          status: 200,
+          contentType: "text/event-stream",
+          headers: {
+            "cache-control": "no-cache",
+            connection: "keep-alive",
+            "x-accel-buffering": "no",
+          },
+        });
       }
 
       if (method === "GET" && subPath === "/bots") {
@@ -321,14 +343,17 @@ export const layer = Layer.unwrap(
         return jsonResponse({ bot: { ...bot, liveDesktop } });
       }
 
-      if (rest === "" && (method === "PATCH" || method === "PUT")) {
+      if (
+        (rest === "" && (method === "PATCH" || method === "PUT")) ||
+        (rest === "/update" && method === "POST")
+      ) {
         const body = yield* readJsonBody(request);
         const updated = yield* store.update(botId, body as Parameters<typeof store.update>[1]);
         const liveDesktop = updated ? yield* agui.getGui(updated.desktop.sessionName) : null;
         return jsonResponse({ bot: updated ? { ...updated, liveDesktop } : null });
       }
 
-      if (rest === "" && method === "DELETE") {
+      if ((rest === "" && method === "DELETE") || (rest === "/delete" && method === "POST")) {
         yield* agui.stopGui(bot.desktop.sessionName);
         yield* store.remove(botId);
         return jsonResponse({ ok: true, id: botId });
