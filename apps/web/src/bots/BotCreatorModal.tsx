@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { T, useGT } from "gt-react";
 import {
-  BotIcon,
   CheckIcon,
   CopyIcon,
   DicesIcon,
@@ -227,14 +226,9 @@ function BotCreatorForm({
       >
         <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <BotIcon className="size-4 text-primary" />
             <h2 className="text-sm font-semibold">
               {editingBot ? gt("Edit {name}", { name: editingBot.name }) : <T>Create New Bot</T>}
             </h2>
-            <span className="rounded-md bg-muted px-2 py-0.5 text-2xs text-muted-foreground">
-              {/* oxlint-disable-next-line t3code/no-untranslated-copy -- package identifiers */}
-              {"open-bot-avatar + agent-gui-terminal"}
-            </span>
           </div>
           <button
             type="button"
