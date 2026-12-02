@@ -313,10 +313,8 @@ export const makeBuabotStore = Effect.fn("BuabotStore.make")(function* (stateDir
       const bot: BotRecord = {
         id,
         name,
-        role: input.role?.trim() || "Autonomous Bot",
-        instructions:
-          input.instructions?.trim() ||
-          "Operates inside its own isolated agent-gui-terminal mini-desktop.",
+        role: input.role?.trim() ?? "",
+        instructions: input.instructions?.trim() ?? "",
         status: "idle",
         avatar: {
           presetId: input.avatar.presetId || "cat",
@@ -329,7 +327,7 @@ export const makeBuabotStore = Effect.fn("BuabotStore.make")(function* (stateDir
         },
         desktop: {
           sessionName: input.desktop?.sessionName?.trim() || slugifyBotSession(name, id),
-          defaultUrl: input.desktop?.defaultUrl?.trim() || "https://example.com",
+          defaultUrl: input.desktop?.defaultUrl?.trim() ?? "",
           width: input.desktop?.width ?? 1280,
           height: input.desktop?.height ?? 800,
           lite: input.desktop?.lite ?? false,
