@@ -123,15 +123,7 @@ function createStarterBots(nowIso: string): ReadonlyArray<BotRecord> {
       linkedEnvironmentId: null,
       createdAt: nowIso,
       updatedAt: nowIso,
-      messages: [
-        {
-          id: "msg-welcome-atlas",
-          role: "bot",
-          content:
-            "Hi! I'm Atlas. Start my mini-desktop on the right to watch me live, or send commands like `/open https://github.com`, `/app terminal`, `/exec uname -a`, `/shot`, or `/type hello`.",
-          createdAt: nowIso,
-        },
-      ],
+      messages: [],
     },
     {
       id: "bot-pixel",
@@ -162,15 +154,7 @@ function createStarterBots(nowIso: string): ReadonlyArray<BotRecord> {
       linkedEnvironmentId: null,
       createdAt: nowIso,
       updatedAt: nowIso,
-      messages: [
-        {
-          id: "msg-welcome-pixel",
-          role: "bot",
-          content:
-            "Pixel ready! Boot my personal mini-desktop to preview apps side-by-side or run shell commands inside my X11 workspace.",
-          createdAt: nowIso,
-        },
-      ],
+      messages: [],
     },
   ];
 }
@@ -349,14 +333,7 @@ export const makeBuabotStore = Effect.fn("BuabotStore.make")(function* (stateDir
         linkedEnvironmentId: null,
         createdAt: iso,
         updatedAt: iso,
-        messages: [
-          {
-            id: makeId("msg", nowMs),
-            role: "bot",
-            content: `Hello! I'm ${name}. Start my mini-desktop to see my live screen, or chat with me using Antigravity, Codex, or Claude Code.`,
-            createdAt: iso,
-          },
-        ],
+        messages: [],
       };
       const workspacePath = yield* ensureBotWorkspace(bot);
       const botWithWorkspace: BotRecord = { ...bot, workspacePath };
