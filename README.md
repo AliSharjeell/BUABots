@@ -1,25 +1,25 @@
 <p align="center">
-  <img src=".github/readme/logo.png" alt="BUA Bot Logo" width="96" />
+  <img src=".github/readme/logo.png" alt="BUA Bots Logo" width="96" />
 </p>
 
-<h1 align="center">BUA Bot</h1>
+<h1 align="center">BUA Bots</h1>
 
 <p align="center">
   autonomous bots, which each have their own isolated lightweight linux computer
 </p>
 
-![BUABot Preview](.github/readme/preview.png)
+![BUA Bots Preview](.github/readme/preview.png)
 
-![BUABot Demo](.github/readme/demo.gif)
+![BUA Bots Demo](.github/readme/demo.gif)
 
 ## Features
 
-- **T3 Code Foundation**: Cloned from [T3 Code](https://github.com/pingdotgg/t3code) with an Electron + React + Effect server architecture, rebranded to BUABot with isolated `~/.buabot` state.
+- **T3 Code Foundation**: Cloned from [T3 Code](https://github.com/pingdotgg/t3code) with an Electron + React + Effect server architecture, rebranded to BUA Bots with isolated `~/.buabot` state.
 - **Glisse Liquid Glass Sidebar**: Translucent monochrome-tinted Liquid Glass sidebar using [Glisse](https://github.com/0kzh/glisse), Windows Acrylic, and macOS vibrancy.
 - **Interactive Bot Avatars**: Powered by [Open Bot Avatar](https://github.com/DominikScholz/open-bot-avatar) with `flat`, `fluffy`, and `glass` materials, preset silhouettes, custom SVG JSON support, and live state animations.
 - **Per-Bot Mini-Desktop**: Powered by [agent-gui-terminal](https://github.com/AliSharjeell/agent-gui-terminal) (`services/agent-gui-terminal`, `agui` daemon on `127.0.0.1:7800`) providing each bot with an isolated Linux mini-OS (Xvfb, Openbox, Chrome, noVNC) and a resizable live split preview with human-in-the-loop takeover.
 
-## Running BUABot
+## Running BUA Bots
 
 1. Install workspace dependencies:
 
@@ -34,7 +34,7 @@ pnpm run setup:agui
 pnpm run agui:health
 ```
 
-3. Launch the BUABot Electron desktop app in development mode:
+3. Launch the BUA Bots Electron desktop app in development mode:
 
 ```bash
 pnpm run dev:desktop
