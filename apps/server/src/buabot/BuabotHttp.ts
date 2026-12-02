@@ -449,11 +449,93 @@ export const layer = Layer.unwrap(
 
       if (rest === "/desktop/click" && method === "POST") {
         const body = yield* readJsonBody(request);
+        const elementToken =
+          typeof body.elementToken === "string"
+            ? body.elementToken
+            : typeof body.element_token === "string"
+              ? body.element_token
+              : undefined;
         const res = yield* agui.clickInGui(bot.desktop.sessionName, {
-          x: Number(body.x ?? 0),
-          y: Number(body.y ?? 0),
+          ...(elementToken ? { elementToken } : { x: Number(body.x ?? 0), y: Number(body.y ?? 0) }),
+          ...(typeof body.pid === "number" ? { pid: body.pid } : {}),
+          ...(typeof body.button === "string" ? { button: body.button } : {}),
+          ...(typeof body.clicks === "number" ? { clicks: body.clicks } : {}),
           agentId: bot.id,
         });
+        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+      }
+
+      if (rest === "/desktop/set-value" && method === "POST") {
+        const body = yield* readJsonBody(request);
+        const elementToken =
+          typeof body.elementToken === "string"
+            ? body.elementToken
+            : typeof body.element_token === "string"
+              ? body.element_token
+              : "";
+        const res = yield* agui.setValueInGui(bot.desktop.sessionName, {
+          elementToken,
+          value: typeof body.value === "string" ? body.value : "",
+          ...(typeof body.pid === "number" ? { pid: body.pid } : {}),
+        });
+        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+      }
+
+      if (rest === "/desktop/verify" && method === "POST") {
+        const body = yield* readJsonBody(request);
+        const expect = Array.isArray(body.expect)
+          ? (body.expect as ReadonlyArray<Record<string, unknown>>)
+          : [];
+        const res = yield* agui.verifyInGui(bot.desktop.sessionName, {
+          expect,
+          ...(typeof body.pid === "number" ? { pid: body.pid } : {}),
+          ...(typeof body.windowId === "number" ? { windowId: body.windowId } : {}),
+        });
+        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+      }
+
+      if (rest === "/desktop/parse" && method === "GET") {
+        const res = yield* agui.parseScreen(bot.desktop.sessionName);
+        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+      }
+
+      if (rest === "/desktop/browser/state" && method === "GET") {
+        const query = url.searchParams.get("query") ?? undefined;
+        const maxRefsRaw = url.searchParams.get("max_refs");
+        const maxRefs = maxRefsRaw ? Number(maxRefsRaw) : undefined;
+        const res = yield* agui.browserState(bot.desktop.sessionName, {
+          ...(query ? { query } : {}),
+          ...(typeof maxRefs === "number" && Number.isFinite(maxRefs) ? { maxRefs } : {}),
+        });
+        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+      }
+
+      if (rest === "/desktop/browser/click" && method === "POST") {
+        const body = yield* readJsonBody(request);
+        const res = yield* agui.browserClick(
+          bot.desktop.sessionName,
+          typeof body.ref === "string" ? body.ref : "",
+        );
+        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+      }
+
+      if (rest === "/desktop/browser/type" && method === "POST") {
+        const body = yield* readJsonBody(request);
+        const res = yield* agui.browserType(bot.desktop.sessionName, {
+          ref: typeof body.ref === "string" ? body.ref : "",
+          text: typeof body.text === "string" ? body.text : "",
+          replace: Boolean(body.replace),
+          enter: Boolean(body.enter),
+        });
+        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+      }
+
+      if (rest === "/desktop/browser/navigate" && method === "POST") {
+        const body = yield* readJsonBody(request);
+        const res = yield* agui.browserNavigate(
+          bot.desktop.sessionName,
+          typeof body.url === "string" ? body.url : "",
+        );
         return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
       }
 
