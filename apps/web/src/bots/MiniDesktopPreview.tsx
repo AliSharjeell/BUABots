@@ -41,7 +41,6 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
   const startDesktop = useBotStore((s) => s.startDesktop);
   const stopDesktop = useBotStore((s) => s.stopDesktop);
   const refreshBotDesktop = useBotStore((s) => s.refreshBotDesktop);
-  const aguiReachable = useBotStore((s) => s.aguiReachable);
   const resources = useBotStore((s) => s.resources);
   const busy = useBotStore((s) => Boolean(s.desktopBusyBotIds[bot.id]));
 
@@ -407,30 +406,6 @@ export function MiniDesktopPreview({ bot }: { readonly bot: BotRecord }) {
                   agent-gui-terminal. Watch and interact live without stealing your mouse.
                 </T>
               </p>
-            </div>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void startDesktop(bot.id)}
-              className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-50"
-            >
-              <PlayIcon className="size-3.5" />
-              {busy ? <T>Booting mini-desktop...</T> : <T>Boot Mini-Desktop</T>}
-            </button>
-            <div className="flex flex-wrap items-center justify-center gap-2 text-2xs text-muted-foreground">
-              <span className="rounded bg-muted px-2 py-0.5 font-mono">
-                {`${bot.desktop.width}x${bot.desktop.height}`}
-              </span>
-              <span className="rounded bg-muted px-2 py-0.5 font-mono">{bot.desktop.browser}</span>
-              <span
-                className={`rounded px-2 py-0.5 font-mono ${
-                  aguiReachable
-                    ? "bg-success/15 text-success-foreground"
-                    : "bg-warning/15 text-warning-foreground"
-                }`}
-              >
-                {aguiReachable ? gt("agui online") : gt("agui offline")}
-              </span>
             </div>
             {resources?.mem_available_mb !== undefined && resources?.mem_total_mb !== undefined ? (
               <p className="font-mono text-3xs text-muted-foreground">
