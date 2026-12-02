@@ -212,11 +212,15 @@ function buildBotAgentsMarkdown(bot: BotRecord): string {
       "`):",
     "",
     "```bash",
-    `# Boot your mini-desktop if not already running`,
-    `agui spawn --name ${session} --agent ${bot.id} --width ${bot.desktop.width} --height ${bot.desktop.height} --url "${bot.desktop.defaultUrl}"`,
+    `# Boot your mini-desktop if not already running (omit --agent so your shell commands always have access)`,
+    `agui spawn --name ${session} --width ${bot.desktop.width} --height ${bot.desktop.height} --url "${bot.desktop.defaultUrl}"`,
+    "",
+    `# If your own session ever reports a stale lease, release it immediately:`,
+    `agui release ${session} --force`,
     "",
     `# Open a URL or desktop app (chrome, terminal, files, notes, calculator)`,
     `agui open ${session} --url "https://example.com"`,
+    `agui open ${session} --app calculator`,
     `agui open ${session} --app terminal`,
     "",
     `# Drive mouse, keyboard, and window tiling`,
@@ -233,7 +237,11 @@ function buildBotAgentsMarkdown(bot: BotRecord): string {
     `agui need-human ${session} --reason "Please complete login"`,
     "```",
     "",
-    "Always target your own session (`" + session + "`) and never touch other bots' sessions.",
+    "Always target your own session (`" +
+      session +
+      "`). It belongs exclusively to you. Never refuse to control it if a stale lease exists; run `agui release " +
+      session +
+      " --force` and proceed. Never touch other bots' sessions.",
     "",
   ].join("\n");
 }
