@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
+import { Glass } from "glisse";
 import { T, useGT } from "gt-react";
 import {
   BotIcon,
   Columns2Icon,
   MessageSquareIcon,
-  MessageSquarePlusIcon,
   MonitorIcon,
-  PencilIcon,
   PlusIcon,
 } from "lucide-react";
 
@@ -25,9 +24,8 @@ export function BotWorkspaceView() {
   const initialized = useBotStore((s) => s.initialized);
   const refreshBots = useBotStore((s) => s.refreshBots);
   const openCreator = useBotStore((s) => s.openCreator);
-  const linkBotThread = useBotStore((s) => s.linkBotThread);
 
-  const [layout, setLayout] = useState<"split" | "desktop" | "chat">("split");
+  const [layout, setLayout] = useState<"chat" | "split" | "desktop">("split");
   const [agentWorking, setAgentWorking] = useState(false);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hydrates initial bots list from the BUABot server API on mount
@@ -73,20 +71,19 @@ export function BotWorkspaceView() {
               <T>Welcome to BUABot</T>
             </h1>
             <p className="text-xs text-muted-foreground">
-              <T>
-                Create your first bot with a custom Open Bot Avatar and its own isolated Linux
-                mini-desktop powered by agent-gui-terminal.
-              </T>
+              <T>Create your first bot to start chatting and using its personal mini-desktop.</T>
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => openCreator(null)}
-            className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-foreground hover:opacity-90"
-          >
-            <PlusIcon className="size-4" />
-            <T>Create Your First Bot</T>
-          </button>
+          <Glass variant="regular" interactive className="rounded-full" style={{ borderRadius: 999 }}>
+            <button
+              type="button"
+              onClick={() => openCreator(null)}
+              className="buabot-glass-pill flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium text-foreground"
+            >
+              <PlusIcon className="size-4" />
+              <T>Create Your First Bot</T>
+            </button>
+          </Glass>
         </div>
       </SidebarInset>
     );
@@ -96,7 +93,7 @@ export function BotWorkspaceView() {
 
   return (
     <SidebarInset role="main" className="flex h-dvh min-h-0 flex-col overflow-hidden">
-      {/* Top T3-style Workspace Header */}
+      {/* Top Workspace Header */}
       <header
         className={cn(
           "flex h-[var(--workspace-topbar-height)] shrink-0 items-center justify-between gap-3 border-b border-border px-4",
@@ -129,15 +126,30 @@ export function BotWorkspaceView() {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 [-webkit-app-region:no-drag]">
-          {/* Layout switcher */}
-          <div className="flex items-center rounded-lg border border-border bg-muted/40 p-0.5 text-2xs">
+          {/* Glisse Liquid Glass Layout Toggle: Chat | Split | Desktop */}
+          <div className="buabot-glass-segment flex items-center rounded-full p-0.5 text-2xs">
             <button
               type="button"
+              data-active={layout === "chat" ? "true" : "false"}
+              onClick={() => setLayout("chat")}
+              className={cn(
+                "flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors",
+                layout === "chat"
+                  ? "buabot-glass-pill text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <MessageSquareIcon className="size-3" />
+              <T>Chat</T>
+            </button>
+            <button
+              type="button"
+              data-active={layout === "split" ? "true" : "false"}
               onClick={() => setLayout("split")}
               className={cn(
-                "flex items-center gap-1 rounded-md px-2 py-1 font-medium transition-colors",
+                "flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors",
                 layout === "split"
-                  ? "bg-background text-foreground shadow-xs"
+                  ? "buabot-glass-pill text-foreground"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -146,60 +158,19 @@ export function BotWorkspaceView() {
             </button>
             <button
               type="button"
+              data-active={layout === "desktop" ? "true" : "false"}
               onClick={() => setLayout("desktop")}
               className={cn(
-                "flex items-center gap-1 rounded-md px-2 py-1 font-medium transition-colors",
+                "flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors",
                 layout === "desktop"
-                  ? "bg-background text-foreground shadow-xs"
+                  ? "buabot-glass-pill text-foreground"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
               <MonitorIcon className="size-3" />
               <T>Desktop</T>
             </button>
-            <button
-              type="button"
-              onClick={() => setLayout("chat")}
-              className={cn(
-                "flex items-center gap-1 rounded-md px-2 py-1 font-medium transition-colors",
-                layout === "chat"
-                  ? "bg-background text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <MessageSquareIcon className="size-3" />
-              <T>Chat</T>
-            </button>
           </div>
-
-          <button
-            type="button"
-            aria-label={gt("Start fresh chat thread for this bot")}
-            onClick={() =>
-              void linkBotThread(activeBot.id, {
-                linkedEnvironmentId: activeBot.linkedEnvironmentId ?? null,
-                linkedProjectId: activeBot.linkedProjectId ?? null,
-                linkedThreadId: null,
-              })
-            }
-            className="flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <MessageSquarePlusIcon className="size-3.5" />
-            <span className="hidden lg:inline">
-              <T>New Chat</T>
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openCreator(activeBot.id)}
-            className="flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-1 text-xs font-medium text-foreground hover:bg-muted"
-          >
-            <PencilIcon className="size-3" />
-            <span className="hidden md:inline">
-              <T>Edit</T>
-            </span>
-          </button>
         </div>
       </header>
 
