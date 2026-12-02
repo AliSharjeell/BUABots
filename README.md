@@ -11,11 +11,17 @@ BUABot is a desktop multi-bot environment cloned from [T3 Code](https://github.c
 
 ## Running BUABot
 
-1. Ensure the `agent-gui-terminal` (`agui`) daemon is available (`agui health`).
-2. Install workspace dependencies:
+1. Install workspace dependencies:
 
 ```bash
 pnpm install
+```
+
+2. Set up the vendored `agent-gui-terminal` (`agui`) mini-desktop runtime (uses WSL2 on Windows, or native Linux/macOS):
+
+```bash
+pnpm run setup:agui
+pnpm run agui:health
 ```
 
 3. Launch the BUABot Electron desktop app in development mode:
