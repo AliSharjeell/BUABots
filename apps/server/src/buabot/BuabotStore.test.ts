@@ -57,6 +57,8 @@ describe("BuabotStore", () => {
       expect(agentsGuide).toContain("Realtime Visual Computer-Use Loop");
       expect(agentsGuide).toContain(`agui spawn ${created.desktop.sessionName}`);
       expect(agentsGuide).toContain("--- screen ui ---");
+      expect(agentsGuide).toContain(`agui browser-state ${created.desktop.sessionName}`);
+      expect(agentsGuide).toContain("--el s00000001:15");
 
       const removed = yield* reloadedStore.remove(created.id);
       expect(removed?.id).toBe(created.id);
