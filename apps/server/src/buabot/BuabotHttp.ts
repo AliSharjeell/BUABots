@@ -1,3 +1,4 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -605,4 +606,4 @@ export const layer = Layer.unwrap(
 
     return HttpRouter.add("*", `${BUABOT_ROUTE_PREFIX}/*`, handler);
   }),
-);
+).pipe(Layer.provide(NodeServices.layer));

@@ -1,8 +1,13 @@
+import * as NodeOS from "node:os";
+
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Semaphore from "effect/Semaphore";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
 import { parseJsonOrNull, stringifyJson } from "./jsonCodec.ts";
@@ -170,8 +175,27 @@ export interface AguiBridgeHandle {
 
 export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl?: string) {
   const client = yield* HttpClient.HttpClient;
-  const spawnerOption = yield* Effect.serviceOption(ChildProcessSpawner.ChildProcessSpawner);
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const baseUrl = (rawBaseUrl?.trim() || DEFAULT_AGUI_URL).replace(/\/+$/, "");
+  const bootLock = yield* Semaphore.make(1);
+
+  const resolveAguiCli = Effect.fn("AguiBridge.resolveAguiCli")(function* () {
+    const home = NodeOS.homedir();
+    const candidates = [
+      path.join(home, ".agent-gui-terminal", "win-venv", "Scripts", "agui.exe"),
+      path.join(home, ".agent-gui-terminal", "venv", "bin", "agui"),
+      path.join(home, ".local", "bin", "agui"),
+    ];
+    for (const candidate of candidates) {
+      const exists = yield* fs.exists(candidate).pipe(Effect.orElseSucceed(() => false));
+      if (exists) {
+        return { command: candidate, shell: false as const };
+      }
+    }
+    return { command: "agui", shell: true as const };
+  });
 
   const requestJson = Effect.fn("AguiBridge.requestJson")(function* <T>(
     method: "GET" | "POST" | "DELETE",
@@ -216,19 +240,37 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
     if (fastPing.ok) return true;
     const ping = yield* requestJson<{ readonly ok?: boolean }>("GET", "/api/health");
     if (ping.ok) return true;
-    if (Option.isNone(spawnerOption)) return false;
-    const spawner = spawnerOption.value;
-    // Running `agui health` boots the WSL/Linux daemon on port 7800 automatically when stopped.
-    yield* Effect.scoped(
+
+    return yield* bootLock.withPermits(1)(
       Effect.gen(function* () {
-        const proc = yield* spawner.spawn(ChildProcess.make("agui", ["health"], { shell: true }));
-        yield* proc.exitCode;
+        const recheckBefore = yield* requestJson<{ readonly ok?: boolean }>("GET", "/api/ping");
+        if (recheckBefore.ok) return true;
+
+        // Running `agui health` boots the WSL/Linux daemon on port 7800 automatically when stopped.
+        const cli = yield* resolveAguiCli();
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const proc = yield* spawner.spawn(
+              ChildProcess.make(cli.command, ["health"], { shell: cli.shell }),
+            );
+            yield* proc.exitCode;
+          }),
+        ).pipe(
+          Effect.timeoutOption(Duration.seconds(22)),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("AguiBridge.ensureDaemon CLI boot failed", {
+              command: cli.command,
+              cause,
+            }),
+          ),
+        );
+
+        const recheck = yield* requestJson<{ readonly ok?: boolean }>("GET", "/api/ping");
+        if (recheck.ok) return true;
+        const fallbackRecheck = yield* requestJson<{ readonly ok?: boolean }>("GET", "/api/health");
+        return fallbackRecheck.ok;
       }),
-    ).pipe(Effect.timeoutOption(Duration.seconds(15)), Effect.ignore);
-    const recheck = yield* requestJson<{ readonly ok?: boolean }>("GET", "/api/ping");
-    if (recheck.ok) return true;
-    const fallbackRecheck = yield* requestJson<{ readonly ok?: boolean }>("GET", "/api/health");
-    return fallbackRecheck.ok;
+    );
   });
 
   const handle: AguiBridgeHandle = {
