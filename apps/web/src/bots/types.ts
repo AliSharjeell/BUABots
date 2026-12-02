@@ -146,7 +146,7 @@ export const buabotApi = {
       body: JSON.stringify(payload),
     }),
 
-  updateBot: (
+  updateBot: async (
     id: string,
     patch: Partial<CreateBotPayload> & {
       readonly status?: BotAvatarState;
@@ -154,16 +154,34 @@ export const buabotApi = {
       readonly linkedThreadId?: string | null;
       readonly linkedEnvironmentId?: string | null;
     },
-  ) =>
-    apiJson<{ readonly bot: BotRecord }>(`/bots/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      body: JSON.stringify(patch),
-    }),
+  ) => {
+    const encodedId = encodeURIComponent(id);
+    const body = JSON.stringify(patch);
+    try {
+      return await apiJson<{ readonly bot: BotRecord }>(`/bots/${encodedId}`, {
+        method: "PATCH",
+        body,
+      });
+    } catch {
+      return await apiJson<{ readonly bot: BotRecord }>(`/bots/${encodedId}/update`, {
+        method: "POST",
+        body,
+      });
+    }
+  },
 
-  deleteBot: (id: string) =>
-    apiJson<{ readonly ok: boolean }>(`/bots/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    }),
+  deleteBot: async (id: string) => {
+    const encodedId = encodeURIComponent(id);
+    try {
+      return await apiJson<{ readonly ok: boolean }>(`/bots/${encodedId}`, {
+        method: "DELETE",
+      });
+    } catch {
+      return await apiJson<{ readonly ok: boolean }>(`/bots/${encodedId}/delete`, {
+        method: "POST",
+      });
+    }
+  },
 
   sendMessage: (id: string, content: string) =>
     apiJson<{ readonly bot: BotRecord }>(`/bots/${encodeURIComponent(id)}/messages`, {

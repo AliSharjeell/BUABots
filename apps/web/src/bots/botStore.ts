@@ -144,17 +144,24 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
   },
 
   deleteBot: async (id) => {
-    await buabotApi.deleteBot(id);
-    set((state) => {
-      const remaining = state.bots.filter((item) => item.id !== id);
-      const nextSelected =
-        state.selectedBotId === id ? (remaining[0]?.id ?? null) : state.selectedBotId;
-      writeStoredSelectedBotId(nextSelected);
-      return {
-        bots: remaining,
-        selectedBotId: nextSelected,
-      };
-    });
+    set({ error: null });
+    try {
+      await buabotApi.deleteBot(id);
+      set((state) => {
+        const remaining = state.bots.filter((item) => item.id !== id);
+        const nextSelected =
+          state.selectedBotId === id ? (remaining[0]?.id ?? null) : state.selectedBotId;
+        writeStoredSelectedBotId(nextSelected);
+        return {
+          bots: remaining,
+          selectedBotId: nextSelected,
+          error: null,
+        };
+      });
+    } catch (error) {
+      set({ error: error instanceof Error ? error.message : String(error) });
+      throw error;
+    }
   },
 
   sendMessage: async (id, content) => {
