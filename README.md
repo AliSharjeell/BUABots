@@ -2,9 +2,11 @@
   <img src=".github/readme/logo.png" alt="BUABot Logo" width="96" />
 </p>
 
-# BUABot
+<h1 align="center">BUABot</h1>
 
-BUABot is a desktop multi-bot environment cloned from [T3 Code](https://github.com/pingdotgg/t3code), where threads are replaced with autonomous bots that each get their own customizable interactive avatar, real provider-backed chat workspace, and isolated Linux mini-desktop.
+<p align="center">
+  BUABot is a desktop multi-bot environment cloned from <a href="https://github.com/pingdotgg/t3code">T3 Code</a>, where threads are replaced with autonomous bots that each get their own customizable interactive avatar, real provider-backed chat workspace, and isolated Linux mini-desktop.
+</p>
 
 ![BUABot Preview](.github/readme/preview.png)
 
