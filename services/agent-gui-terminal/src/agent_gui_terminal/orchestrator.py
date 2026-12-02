@@ -113,6 +113,7 @@ class GuiOrchestrator:
                 vnc_port=session.vnc_port,
                 novnc_port=session.novnc_port,
                 pids=session.pids,
+                lite=session.lite,
             ):
                 self.store.save(session)
                 self.events.publish("session_updated", {"session": session.to_public_dict()})
@@ -403,20 +404,44 @@ class GuiOrchestrator:
                 payload["direction"] = direction
             self.events.publish("cursor", payload)
 
+    @staticmethod
+    def _is_browser_window(active: dict[str, Any] | None) -> bool:
+        if not active:
+            return False
+        title = str(active.get("title") or "").lower()
+        return "google chrome" in title or "chromium" in title
+
     def _collect_visual_feedback(self, session: GuiSession) -> dict[str, Any]:
-        """Collect concise post-action active window and AT-SPI UI readout for the agent."""
+        """Collect concise post-action window state: semantic_v2 DOM for Chrome, AT-SPI tree for native apps."""
         if self.dry_run:
             return {}
         active = cua_bridge.get_active_window(session.display)
+        feedback: dict[str, Any] = {}
+        if active:
+            feedback["active_window"] = active
+
+        if self._is_browser_window(active):
+            try:
+                snap = cua_bridge.cua_browser_state(
+                    session.display,
+                    session.dbus_address,
+                    session_name=session.name,
+                    max_refs=35,
+                )
+                if snap.get("page"):
+                    feedback["page"] = snap["page"]
+                if snap.get("summary"):
+                    feedback["browser_summary"] = snap["summary"]
+            except Exception:
+                pass
+            return feedback
+
         ui_tree = cua_bridge.inspect_active_ui(
             session.display,
             session.dbus_address,
             pid=active.get("pid") if active else None,
             max_chars=1800,
         )
-        feedback: dict[str, Any] = {}
-        if active:
-            feedback["active_window"] = active
         if ui_tree:
             feedback["ui_tree"] = ui_tree
         return feedback
@@ -809,6 +834,7 @@ class GuiOrchestrator:
                     label=f"Scroll {direction}",
                 ),
             )
+            time.sleep(0.15)
         else:
             self._emit_cursor(
                 name,
@@ -819,7 +845,7 @@ class GuiOrchestrator:
                 label=f"Scroll {direction}",
             )
             res = {"x": x or 0, "y": y or 0, "delta_y": delta_y}
-        return {"ok": True, "name": name, **res}
+        return {"ok": True, "name": name, **res, **self._collect_visual_feedback(session)}
 
     def type_text(
         self,
@@ -900,6 +926,33 @@ class GuiOrchestrator:
             engine = browser or session.browser_engine or ("chrome-lite" if session.lite else "chrome")
             if engine in ("auto", "none"):
                 engine = "chrome-lite" if session.lite else "chrome"
+
+            if engine in ("chrome", "chrome-lite") and display_mgr._port_open("127.0.0.1", session.cdp_port):
+                try:
+                    cua_bridge.cua_browser_navigate(
+                        session.display,
+                        session.dbus_address,
+                        url,
+                        session_name=session.name,
+                    )
+                    for w in reversed(cua_bridge.list_windows(session.display)):
+                        if self._is_browser_window(w):
+                            cua_bridge.focus_window(session.display, str(w["window_id"]))
+                            break
+                    self.store.update_active_app(name, url)
+                    self.events.publish("session_updated", {"session": self.store.get(name).to_public_dict()})
+                    time.sleep(0.35)
+                    return {
+                        "ok": True,
+                        "name": name,
+                        "opened": url,
+                        "browser": engine,
+                        "reused_browser": True,
+                        **self._collect_visual_feedback(session),
+                    }
+                except Exception:
+                    pass
+
             pid = display_mgr.launch_browser(
                 session_name=session.name,
                 display=session.display,
@@ -914,6 +967,8 @@ class GuiOrchestrator:
             )
             self.store.update_active_app(name, url)
             win = cua_bridge.wait_for_new_window(session.display, before_ids, timeout_s=3.0)
+            if engine in ("chrome", "chrome-lite"):
+                display_mgr._wait_for_port("127.0.0.1", session.cdp_port, timeout=2.5)
             if win:
                 cua_bridge.move_mouse(
                     session.display,

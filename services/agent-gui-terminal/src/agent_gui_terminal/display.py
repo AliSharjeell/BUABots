@@ -165,6 +165,44 @@ def is_display_alive(pids: dict[str, int], display_num: int) -> bool:
     return _x11_socket_ready(display_num)
 
 
+def _has_sufficient_shm(min_mb: int = 256) -> bool:
+    """Return True when /dev/shm is mounted with enough free RAM for Chrome shared memory."""
+    shm = Path("/dev/shm")
+    if not shm.exists() or not hasattr(os, "statvfs"):
+        return False
+    try:
+        st = os.statvfs(str(shm))
+        avail_mb = (st.f_bavail * st.f_frsize) // (1024 * 1024)
+        return avail_mb >= min_mb
+    except OSError:
+        return False
+
+
+def _build_x11vnc_cmd(display: str, vnc_port: int, *, lite: bool = False) -> list[str]:
+    """Build x11vnc command tuned for responsive desktop streaming or low-CPU lite hosts."""
+    cmd = [
+        "x11vnc",
+        "-display",
+        display,
+        "-rfbport",
+        str(vnc_port),
+        "-localhost",
+        "-forever",
+        "-shared",
+        "-nopw",
+        "-xkb",
+        "-cursor",
+        "arrow",
+        "-quiet",
+    ]
+    if lite:
+        cmd.extend(["-noxdamage", "-wait", "60", "-defer", "60"])
+    else:
+        # Use X DAMAGE dirty-rect hints + 5ms pacing for smooth high-FPS local streaming.
+        cmd.extend(["-wait", "5", "-defer", "5"])
+    return cmd
+
+
 def ensure_vnc_bridges_alive(
     *,
     session_name: str,
@@ -173,29 +211,15 @@ def ensure_vnc_bridges_alive(
     vnc_port: int,
     novnc_port: int,
     pids: dict[str, int],
+    lite: bool = False,
 ) -> bool:
     """Self-heal x11vnc or websockify if either died while Xvfb is still alive. Returns True if updated."""
     changed = False
     env = _x11_env(display, dbus_address)
 
     if shutil.which("x11vnc") and (not _pid_alive(pids.get("x11vnc", 0)) or not _port_open("127.0.0.1", vnc_port)):
-        vnc_cmd = [
-            "x11vnc",
-            "-display",
-            display,
-            "-rfbport",
-            str(vnc_port),
-            "-localhost",
-            "-forever",
-            "-shared",
-            "-nopw",
-            "-noxdamage",
-            "-xkb",
-            "-cursor",
-            "arrow",
-            "-quiet",
-        ]
-        pids["x11vnc"] = _spawn_bg(vnc_cmd, env, session_name, "x11vnc")
+        vnc_cmd = _build_x11vnc_cmd(display, vnc_port, lite=lite)
+        pids["x11vnc"] = _spawn_bg(vnc_cmd, env, session_name, "x11vnc", low_priority=lite)
         _wait_for_port("127.0.0.1", vnc_port, timeout=4.0)
         changed = True
 
@@ -385,26 +409,9 @@ def start_virtual_desktop(
             pids["dock"] = _spawn_bg(["tint2", "-c", str(dock_rc)], base_env, session_name, "dock")
         time.sleep(0.2)
 
-    # 5. Start x11vnc (localhost-only, throttled poll interval in lite mode to protect 1/8 OCPU VMs)
+    # 5. Start x11vnc (X DAMAGE + 5ms pacing on desktop hosts; throttled in lite mode)
     if shutil.which("x11vnc"):
-        vnc_cmd = [
-            "x11vnc",
-            "-display",
-            display,
-            "-rfbport",
-            str(vnc_port),
-            "-localhost",
-            "-forever",
-            "-shared",
-            "-nopw",
-            "-noxdamage",
-            "-xkb",
-            "-cursor",
-            "arrow",
-            "-quiet",
-        ]
-        if lite:
-            vnc_cmd.extend(["-wait", "60", "-defer", "60"])
+        vnc_cmd = _build_x11vnc_cmd(display, vnc_port, lite=lite)
         pids["x11vnc"] = _spawn_bg(vnc_cmd, base_env, session_name, "x11vnc", low_priority=lite)
         _wait_for_port("127.0.0.1", vnc_port, timeout=4.0)
 
@@ -478,6 +485,30 @@ def launch_browser(
         )
 
     use_chrome_lite = lite or engine == "chrome-lite"
+    cmd = _build_chrome_cmd(
+        browser_bin,
+        profile_dir=profile_dir,
+        cdp_port=cdp_port,
+        width=width,
+        height=height,
+        target_url=target_url,
+        use_chrome_lite=use_chrome_lite,
+    )
+    return _spawn_bg(cmd, env, session_name, "browser", low_priority=use_chrome_lite)
+
+
+def _build_chrome_cmd(
+    browser_bin: str,
+    *,
+    profile_dir: str,
+    cdp_port: int,
+    width: int,
+    height: int,
+    target_url: str,
+    use_chrome_lite: bool = False,
+    has_sufficient_shm: bool | None = None,
+) -> list[str]:
+    """Build Chromium/Chrome launch flags tuned for desktop responsiveness or lite VMs."""
     cmd = [
         browser_bin,
         f"--user-data-dir={profile_dir}",
@@ -487,18 +518,24 @@ def launch_browser(
         "--disable-notifications",
         "--disable-infobars",
         "--disable-popup-blocking",
-        "--disable-dev-shm-usage",
-        "--disable-gpu",
-        "--disable-software-rasterizer",
+        "--disable-background-timer-throttling",
+        "--disable-renderer-backgrounding",
+        "--disable-backgrounding-occluded-windows",
         f"--remote-debugging-port={cdp_port}",
         "--remote-debugging-address=127.0.0.1",
         f"--window-size={width},{height}",
         "--window-position=0,0",
         "--start-maximized",
     ]
+    shm_ok = _has_sufficient_shm() if has_sufficient_shm is None else has_sufficient_shm
+    if use_chrome_lite or not shm_ok:
+        cmd.append("--disable-dev-shm-usage")
+
     if use_chrome_lite:
         cmd.extend(
             [
+                "--disable-gpu",
+                "--disable-software-rasterizer",
                 "--renderer-process-limit=1",
                 "--process-per-site",
                 "--js-flags=--max-old-space-size=128",
@@ -515,13 +552,11 @@ def launch_browser(
                 "--disable-features=Translate,BackForwardCache,MediaRouter,OptimizationHints,InterestFeedContentSuggestions,ProcessPerSiteUpToMainFrameThreshold",
             ]
         )
-    else:
-        cmd.append("--force-renderer-accessibility")
 
     if hasattr(os, "geteuid") and os.geteuid() == 0:
         cmd.append("--no-sandbox")
     cmd.append(target_url)
-    return _spawn_bg(cmd, env, session_name, "browser", low_priority=use_chrome_lite)
+    return cmd
 
 
 def _resolve_cwd(cwd: str | None) -> str | None:
