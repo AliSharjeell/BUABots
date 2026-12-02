@@ -178,9 +178,11 @@ export function BotWorkspaceView() {
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="truncate text-sm font-semibold text-foreground">{activeBot.name}</h1>
-              <span className="hidden rounded-md bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground sm:inline">
-                {activeBot.role}
-              </span>
+              {activeBot.role ? (
+                <span className="hidden rounded-md bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground sm:inline">
+                  {activeBot.role}
+                </span>
+              ) : null}
             </div>
           </div>
         </div>

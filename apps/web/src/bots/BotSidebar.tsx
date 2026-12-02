@@ -150,7 +150,9 @@ export function BotSidebar() {
                           </span>
                         ) : null}
                       </div>
-                      <p className="truncate text-2xs text-sidebar-muted-foreground">{bot.role}</p>
+                      {bot.role ? (
+                        <p className="truncate text-2xs text-sidebar-muted-foreground">{bot.role}</p>
+                      ) : null}
                     </div>
 
                     <div
