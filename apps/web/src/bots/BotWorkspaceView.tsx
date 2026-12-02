@@ -1,151 +1,22 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { T, useGT } from "gt-react";
 import {
-  ArrowUpIcon,
   BotIcon,
   Columns2Icon,
   MessageSquareIcon,
+  MessageSquarePlusIcon,
   MonitorIcon,
+  PencilIcon,
   PlusIcon,
 } from "lucide-react";
 
 import { isElectron } from "../env";
-import { cn } from "../lib/utils";
+import { cn, isMacPlatform } from "../lib/utils";
 import { SidebarInset, SidebarTrigger } from "../components/ui/sidebar";
 import { BotAvatarCanvas } from "./BotAvatarCanvas";
+import { BotT3ChatPane } from "./BotT3ChatPane";
 import { useBotStore } from "./botStore";
 import { MiniDesktopPreview } from "./MiniDesktopPreview";
-import { buabotApiUrl, type BotRecord } from "./types";
-
-function BotChatPane({ bot }: { readonly bot: BotRecord }) {
-  const gt = useGT();
-  const sendMessage = useBotStore((s) => s.sendMessage);
-  const sending = useBotStore((s) => Boolean(s.sendingBotIds[bot.id]));
-  const [draft, setDraft] = useState("");
-  const endRef = useRef<HTMLDivElement>(null);
-
-  const lastMessageId = bot.messages[bot.messages.length - 1]?.id ?? null;
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the DOM message list to the newest message when messages arrive
-  useEffect(() => {
-    if (lastMessageId !== null) {
-      endRef.current?.scrollIntoView({ behavior: "smooth" });
-    }
-  }, [lastMessageId]);
-
-  const handleSend = async (textToSend?: string) => {
-    const content = (textToSend ?? draft).trim();
-    if (!content || sending) return;
-    if (textToSend === undefined) setDraft("");
-    await sendMessage(bot.id, content);
-  };
-
-  return (
-    <div className="flex h-full min-h-0 flex-col bg-background">
-      {/* Messages timeline */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 scrollbar-gutter-both sm:px-6">
-        <div className="mx-auto flex max-w-2xl flex-col gap-4">
-          {bot.messages.map((message) => {
-            const isUser = message.role === "user";
-            const isSystem = message.role === "system";
-            return (
-              <div
-                key={message.id}
-                className={cn("flex gap-3", isUser ? "justify-end" : "justify-start")}
-              >
-                {!isUser ? (
-                  <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border border-border bg-card">
-                    <BotAvatarCanvas
-                      avatar={bot.avatar}
-                      state={bot.status}
-                      size={22}
-                      still
-                    />
-                  </div>
-                ) : null}
-                <div
-                  className={cn(
-                    "max-w-[85%] space-y-2 rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed",
-                    isUser
-                      ? "bg-message text-message-foreground"
-                      : isSystem
-                        ? "border border-destructive/30 bg-destructive/10 text-destructive"
-                        : "border border-border bg-card/70 text-foreground",
-                  )}
-                >
-                  <div className="whitespace-pre-wrap break-words text-sm">
-                    {message.content}
-                  </div>
-                  {message.output ? (
-                    <pre className="max-h-48 overflow-auto rounded-lg border border-border bg-code p-2.5 font-mono text-2xs text-foreground">
-                      {message.output}
-                    </pre>
-                  ) : null}
-                  {message.screenshotUrl ? (
-                    <img
-                      src={
-                        message.screenshotUrl.startsWith("/api/buabot")
-                          ? buabotApiUrl(message.screenshotUrl.slice("/api/buabot".length))
-                          : message.screenshotUrl
-                      }
-                      alt={gt("{name} screenshot", { name: bot.name })}
-                      className="max-h-56 w-full rounded-lg border border-border object-contain bg-black"
-                    />
-                  ) : null}
-                </div>
-              </div>
-            );
-          })}
-          <div ref={endRef} />
-        </div>
-      </div>
-
-      {/* T3-style floating composer */}
-      <div className="shrink-0 px-4 pb-4 pt-2 sm:px-6">
-        <div className="mx-auto max-w-2xl">
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void handleSend();
-            }}
-            className="flex flex-col rounded-2xl border border-input bg-card shadow-sm transition-colors focus-within:border-primary/60"
-          >
-            <textarea
-              rows={2}
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
-                  event.preventDefault();
-                  void handleSend();
-                }
-              }}
-              placeholder={gt("Message {name} or run /open, /app, /exec, /shot...", {
-                name: bot.name,
-              })}
-              className="w-full resize-none bg-transparent px-3.5 pt-3 pb-1.5 text-sm text-foreground outline-none placeholder:text-placeholder"
-            />
-            <div className="flex items-center justify-between px-3 pb-2.5">
-              <span className="truncate font-mono text-2xs text-muted-foreground">
-                {bot.liveDesktop
-                  ? `${bot.desktop.sessionName} (${bot.liveDesktop.display ?? "live"})`
-                  : `${bot.desktop.sessionName} (${gt("offline")})`}
-              </span>
-              <button
-                type="submit"
-                disabled={sending || !draft.trim()}
-                aria-label={gt("Send message")}
-                className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-35"
-              >
-                <ArrowUpIcon className="size-4" />
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 export function BotWorkspaceView() {
   const gt = useGT();
@@ -154,8 +25,10 @@ export function BotWorkspaceView() {
   const initialized = useBotStore((s) => s.initialized);
   const refreshBots = useBotStore((s) => s.refreshBots);
   const openCreator = useBotStore((s) => s.openCreator);
+  const linkBotThread = useBotStore((s) => s.linkBotThread);
 
   const [layout, setLayout] = useState<"split" | "desktop" | "chat">("split");
+  const [agentWorking, setAgentWorking] = useState(false);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hydrates initial bots list from the BUABot server API on mount
   useEffect(() => {
@@ -165,6 +38,8 @@ export function BotWorkspaceView() {
   }, [initialized, refreshBots]);
 
   const activeBot = bots.find((b) => b.id === selectedBotId) ?? bots[0] ?? null;
+  const reserveWindowsControlsInset =
+    isElectron && typeof navigator !== "undefined" && !isMacPlatform(navigator.platform);
 
   if (!initialized) {
     return (
@@ -217,6 +92,8 @@ export function BotWorkspaceView() {
     );
   }
 
+  const avatarLiveState = agentWorking ? "working" : activeBot.status;
+
   return (
     <SidebarInset role="main" className="flex h-dvh min-h-0 flex-col overflow-hidden">
       {/* Top T3-style Workspace Header */}
@@ -226,7 +103,9 @@ export function BotWorkspaceView() {
           isElectron && "drag-region",
         )}
         style={
-          isElectron ? { paddingInlineEnd: "var(--workspace-native-controls-inset)" } : undefined
+          reserveWindowsControlsInset
+            ? { paddingInlineEnd: "max(var(--workspace-native-controls-inset), 152px)" }
+            : undefined
         }
       >
         <div className="flex min-w-0 items-center gap-2.5 [-webkit-app-region:no-drag]">
@@ -235,7 +114,7 @@ export function BotWorkspaceView() {
           </div>
           <BotAvatarCanvas
             avatar={activeBot.avatar}
-            state={activeBot.status}
+            state={avatarLiveState}
             size={30}
             followPointer
           />
@@ -249,7 +128,7 @@ export function BotWorkspaceView() {
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2 [-webkit-app-region:no-drag]">
+        <div className="flex shrink-0 items-center gap-1.5 [-webkit-app-region:no-drag]">
           {/* Layout switcher */}
           <div className="flex items-center rounded-lg border border-border bg-muted/40 p-0.5 text-2xs">
             <button
@@ -292,19 +171,52 @@ export function BotWorkspaceView() {
               <T>Chat</T>
             </button>
           </div>
+
+          <button
+            type="button"
+            aria-label={gt("Start fresh chat thread for this bot")}
+            onClick={() =>
+              void linkBotThread(activeBot.id, {
+                linkedEnvironmentId: activeBot.linkedEnvironmentId ?? null,
+                linkedProjectId: activeBot.linkedProjectId ?? null,
+                linkedThreadId: null,
+              })
+            }
+            className="flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <MessageSquarePlusIcon className="size-3.5" />
+            <span className="hidden lg:inline">
+              <T>New Chat</T>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openCreator(activeBot.id)}
+            className="flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-1 text-xs font-medium text-foreground hover:bg-muted"
+          >
+            <PencilIcon className="size-3" />
+            <span className="hidden md:inline">
+              <T>Edit</T>
+            </span>
+          </button>
         </div>
       </header>
 
-      {/* Main Split Body: Bot Chat + Live Mini-Desktop Preview */}
+      {/* Main Split Body: Real T3 Provider ChatView + Live Mini-Desktop Preview */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {layout !== "desktop" ? (
           <div
             className={cn(
-              "min-h-0 min-w-0",
-              layout === "split" ? "w-[44%] min-w-[300px] border-r border-border" : "flex-1",
+              "flex min-h-0 min-w-0 flex-col",
+              layout === "split" ? "w-[48%] min-w-[340px] border-r border-border" : "flex-1",
             )}
           >
-            <BotChatPane bot={activeBot} />
+            <BotT3ChatPane
+              key={activeBot.id}
+              bot={activeBot}
+              onWorkingChange={setAgentWorking}
+            />
           </div>
         ) : null}
 
