@@ -462,6 +462,7 @@ type ChatViewProps =
       reserveTitleBarControlInset?: boolean;
       forceExpandedMobileComposer?: boolean;
       hideHeader?: boolean;
+      placeholderOverride?: string;
       /** A side chat in its parent's right panel; the parent keeps the keyboard and workspace UI. */
       embedded?: SideChatParentPanel;
       routeKind: "server";
@@ -474,6 +475,7 @@ type ChatViewProps =
       reserveTitleBarControlInset?: boolean;
       forceExpandedMobileComposer?: boolean;
       hideHeader?: boolean;
+      placeholderOverride?: string;
       embedded?: never;
       routeKind: "draft";
       draftId: DraftId;
@@ -494,6 +496,7 @@ export default function ChatView(props: ChatViewProps) {
     reserveTitleBarControlInset = true,
     forceExpandedMobileComposer = false,
     hideHeader = false,
+    placeholderOverride,
     embedded: parentPanel,
   } = props;
   const embedded = parentPanel !== undefined;
@@ -3916,6 +3919,9 @@ export default function ChatView(props: ChatViewProps) {
                             ) : null}
                             {!composerMounted ? null : (
                               <ChatComposer
+                                {...(placeholderOverride !== undefined
+                                  ? { placeholderOverride }
+                                  : {})}
                                 canOperateThread={canOperateThread}
                                 reportedModelSelection={reportedModelSelection}
                                 multipleModelSelections={multipleModelSelections}
