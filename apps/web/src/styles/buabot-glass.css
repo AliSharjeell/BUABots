@@ -14,7 +14,7 @@ html[data-buabot-glass="true"] body {
 html.dark {
   --lg-foreground: rgb(245 245 245);
   --lg-muted: rgb(202 202 204 / 0.68);
-  --lg-sidebar-glass: rgb(52 52 54 / 0.44);
+  --lg-sidebar-glass: rgb(30 30 32 / 0.56);
   --lg-glass: rgb(62 62 64 / 0.48);
   --lg-glass-active: rgb(88 88 90 / 0.54);
   --lg-edge: rgb(255 255 255 / 0.14);
@@ -23,7 +23,7 @@ html.dark {
 }
 
 html:not(.dark) {
-  --lg-sidebar-glass: rgb(216 216 218 / 0.52);
+  --lg-sidebar-glass: rgb(186 186 190 / 0.58);
   --lg-glass: rgb(232 232 234 / 0.56);
   --lg-edge: rgb(255 255 255 / 0.48);
 }
@@ -33,18 +33,18 @@ html:not(.dark) {
   position: relative;
   background: linear-gradient(
     165deg,
-    rgb(228 228 230 / 0.58) 0%,
-    rgb(206 206 208 / 0.48) 55%,
-    rgb(194 194 196 / 0.54) 100%
+    rgb(198 198 202 / 0.62) 0%,
+    rgb(176 176 180 / 0.56) 55%,
+    rgb(162 162 166 / 0.6) 100%
   ) !important;
   background-image: linear-gradient(
     165deg,
-    rgb(228 228 230 / 0.58) 0%,
-    rgb(206 206 208 / 0.48) 55%,
-    rgb(194 194 196 / 0.54) 100%
+    rgb(198 198 202 / 0.62) 0%,
+    rgb(176 176 180 / 0.56) 55%,
+    rgb(162 162 166 / 0.6) 100%
   ) !important;
-  backdrop-filter: blur(28px) saturate(0.35) brightness(1.02);
-  -webkit-backdrop-filter: blur(28px) saturate(0.35) brightness(1.02);
+  backdrop-filter: blur(28px) saturate(0.35) brightness(0.94);
+  -webkit-backdrop-filter: blur(28px) saturate(0.35) brightness(0.94);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.55),
     inset -1px 0 0 rgb(0 0 0 / 0.08);
@@ -53,18 +53,18 @@ html:not(.dark) {
 html.dark [data-slot="sidebar-inner"] {
   background: linear-gradient(
     165deg,
-    rgb(86 86 88 / 0.34) 0%,
-    rgb(54 54 56 / 0.42) 52%,
-    rgb(38 38 40 / 0.5) 100%
+    rgb(46 46 48 / 0.52) 0%,
+    rgb(28 28 30 / 0.6) 52%,
+    rgb(18 18 20 / 0.68) 100%
   ) !important;
   background-image: linear-gradient(
     165deg,
-    rgb(86 86 88 / 0.34) 0%,
-    rgb(54 54 56 / 0.42) 52%,
-    rgb(38 38 40 / 0.5) 100%
+    rgb(46 46 48 / 0.52) 0%,
+    rgb(28 28 30 / 0.6) 52%,
+    rgb(18 18 20 / 0.68) 100%
   ) !important;
-  backdrop-filter: blur(30px) saturate(0.35) contrast(1.02);
-  -webkit-backdrop-filter: blur(30px) saturate(0.35) contrast(1.02);
+  backdrop-filter: blur(30px) saturate(0.35) brightness(0.85) contrast(1.04);
+  -webkit-backdrop-filter: blur(30px) saturate(0.35) brightness(0.85) contrast(1.04);
   box-shadow:
     inset 1px 0 0 rgb(255 255 255 / 0.12),
     inset 0 1px 0 rgb(255 255 255 / 0.16),
@@ -84,9 +84,9 @@ html:not([data-buabot-glass="true"]) [data-slot="sidebar-container"]::before {
   pointer-events: none;
   z-index: 0;
   background:
-    radial-gradient(circle at 20% 15%, rgb(172 172 174 / 0.24), transparent 55%),
-    radial-gradient(circle at 80% 75%, rgb(120 120 122 / 0.22), transparent 58%),
-    linear-gradient(180deg, rgb(120 120 122 / 0.18), rgb(70 70 72 / 0.28));
+    radial-gradient(circle at 20% 15%, rgb(120 120 122 / 0.22), transparent 55%),
+    radial-gradient(circle at 80% 75%, rgb(78 78 80 / 0.24), transparent 58%),
+    linear-gradient(180deg, rgb(70 70 72 / 0.24), rgb(34 34 36 / 0.38));
 }
 
 [data-slot="sidebar-inner"] > * {
