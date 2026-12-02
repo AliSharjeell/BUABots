@@ -1,3 +1,5 @@
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -64,6 +66,7 @@ export interface AguiJsonResult<T> {
 
 export interface AguiBridgeHandle {
   readonly baseUrl: string;
+  readonly ensureDaemon: () => Effect.Effect<boolean>;
   readonly health: () => Effect.Effect<AguiHealthResponse>;
   readonly listGuis: () => Effect.Effect<{
     readonly ok: boolean;
@@ -130,6 +133,7 @@ export interface AguiBridgeHandle {
 
 export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl?: string) {
   const client = yield* HttpClient.HttpClient;
+  const spawnerOption = yield* Effect.serviceOption(ChildProcessSpawner.ChildProcessSpawner);
   const baseUrl = (rawBaseUrl?.trim() || DEFAULT_AGUI_URL).replace(/\/+$/, "");
 
   const requestJson = Effect.fn("AguiBridge.requestJson")(function* <T>(
@@ -170,8 +174,25 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
     return { ok: true, status: res.status, data: parsed as T };
   });
 
+  const ensureDaemon = Effect.fn("AguiBridge.ensureDaemon")(function* () {
+    const ping = yield* requestJson<{ readonly ok?: boolean }>("GET", "/api/health");
+    if (ping.ok) return true;
+    if (Option.isNone(spawnerOption)) return false;
+    const spawner = spawnerOption.value;
+    // Running `agui health` boots the WSL/Linux daemon on port 7800 automatically when stopped.
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const proc = yield* spawner.spawn(ChildProcess.make("agui", ["health"], { shell: true }));
+        yield* proc.exitCode;
+      }),
+    ).pipe(Effect.timeoutOption(Duration.seconds(15)), Effect.ignore);
+    const recheck = yield* requestJson<{ readonly ok?: boolean }>("GET", "/api/health");
+    return recheck.ok;
+  });
+
   const handle: AguiBridgeHandle = {
     baseUrl,
+    ensureDaemon,
     health: () =>
       Effect.map(
         requestJson<Omit<AguiHealthResponse, "reachable" | "aguiUrl">>("GET", "/api/health"),
@@ -223,8 +244,9 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
         },
       ),
 
-    spawnGui: (input) =>
-      requestJson<{ readonly gui: AguiGuiSession; readonly resource_warning?: string }>(
+    spawnGui: Effect.fn("AguiBridge.spawnGui")(function* (input) {
+      yield* ensureDaemon();
+      return yield* requestJson<{ readonly gui: AguiGuiSession; readonly resource_warning?: string }>(
         "POST",
         "/api/guis",
         {
@@ -237,7 +259,8 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
           lite: input.lite ?? false,
           url: input.url || undefined,
         },
-      ),
+      );
+    }),
 
     stopGui: (name) =>
       requestJson<Record<string, unknown>>("DELETE", `/api/guis/${encodeURIComponent(name)}`),
