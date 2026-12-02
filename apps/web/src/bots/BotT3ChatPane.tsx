@@ -1,7 +1,7 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
+import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import {
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
@@ -48,7 +48,8 @@ export function BotT3ChatPane({
     (bot.linkedEnvironmentId ? EnvironmentId.make(bot.linkedEnvironmentId) : null) ??
     primaryEnvironmentId;
   const shellStatus = useEnvironmentShellStatus(targetEnvironmentId);
-  const providers = useEnvironmentProviders(targetEnvironmentId);
+  const providersByEnv = useEnvironmentProviders();
+  const providers = targetEnvironmentId ? (providersByEnv.get(targetEnvironmentId) ?? []) : [];
 
   const linkedThreadRef =
     bot.linkedEnvironmentId && bot.linkedThreadId
@@ -58,7 +59,7 @@ export function BotT3ChatPane({
         )
       : null;
   const linkedThreadShell = useQuietThreadShell(linkedThreadRef);
-  const isWorking = linkedThreadShell !== null && threadRuntimeIsActive(linkedThreadShell);
+  const isWorking = linkedThreadShell !== null && isThreadWorking(linkedThreadShell);
 
   const [provisioningError, setProvisioningError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
