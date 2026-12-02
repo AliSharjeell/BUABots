@@ -91,17 +91,12 @@ function BotCreatorForm({
   const updateBot = useBotStore((s) => s.updateBot);
 
   const [name, setName] = useState(editingBot?.name ?? "");
-  const [role, setRole] = useState(editingBot?.role ?? gt("Web & Desktop Operator"));
-  const [instructions, setInstructions] = useState(
-    editingBot?.instructions ??
-      gt("Autonomous bot with its own isolated Linux mini-desktop for browser and desktop tasks."),
-  );
+  const [role, setRole] = useState(editingBot?.role ?? "");
+  const [instructions, setInstructions] = useState(editingBot?.instructions ?? "");
   const [avatar, setAvatar] = useState<BotAvatarConfig>(
     editingBot?.avatar ?? defaultAvatarConfig(),
   );
-  const [defaultUrl, setDefaultUrl] = useState(
-    editingBot?.desktop.defaultUrl ?? "https://news.ycombinator.com",
-  );
+  const [defaultUrl, setDefaultUrl] = useState(editingBot?.desktop.defaultUrl ?? "");
   const [resolutionKey, setResolutionKey] = useState(
     `${editingBot?.desktop.width ?? 1280}x${editingBot?.desktop.height ?? 800}`,
   );
@@ -188,11 +183,11 @@ function BotCreatorForm({
     try {
       const payload = {
         name: trimmedName,
-        role: role.trim() || gt("Autonomous Bot"),
+        role: role.trim(),
         instructions: instructions.trim(),
         avatar,
         desktop: {
-          defaultUrl: defaultUrl.trim() || "https://example.com",
+          defaultUrl: defaultUrl.trim(),
           width,
           height,
           lite,
@@ -532,7 +527,7 @@ function BotCreatorForm({
                       type="text"
                       value={defaultUrl}
                       onChange={(event) => setDefaultUrl(event.target.value)}
-                      placeholder="https://news.ycombinator.com"
+                      placeholder={gt("None (open mini-desktop only)")}
                       className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus:border-primary"
                     />
                   </label>
