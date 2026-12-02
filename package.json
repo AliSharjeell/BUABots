@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "prepare": "vp config --no-agent",
+    "setup:agui": "node scripts/setup-agui.ts",
+    "agui:health": "agui health",
     "dev": "node scripts/dev-runner.ts dev",
     "profile:startup": "node scripts/profile-startup.mjs",
     "dev:share": "node scripts/dev-runner.ts dev --share",
