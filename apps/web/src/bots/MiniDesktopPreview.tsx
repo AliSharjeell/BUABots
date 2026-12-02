@@ -210,7 +210,7 @@ export function MiniDesktopPreview({
         await buabotApi.resumeHuman(bot.id);
         showNotice(gt("Handed control back to bot"));
       } else {
-        await buabotApi.needHuman(bot.id, gt("Manual takeover from BUABot"));
+        await buabotApi.needHuman(bot.id, gt("Manual takeover from BUA Bots"));
         showNotice(gt("Paused bot for human control"));
       }
       await refreshBotDesktop(bot.id);

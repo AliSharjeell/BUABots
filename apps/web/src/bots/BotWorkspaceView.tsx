@@ -103,7 +103,7 @@ export function BotWorkspaceView() {
     return (
       <SidebarInset role="main" className="h-dvh min-h-0 overflow-hidden">
         <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">
-          <T>Loading BUABot workspace...</T>
+          <T>Loading BUA Bots workspace...</T>
         </div>
       </SidebarInset>
     );
@@ -128,7 +128,7 @@ export function BotWorkspaceView() {
           </div>
           <div className="max-w-md space-y-1.5">
             <h1 className="text-lg font-semibold text-foreground">
-              <T>Welcome to BUABot</T>
+              <T>Welcome to BUA Bots</T>
             </h1>
             <p className="text-xs text-muted-foreground">
               <T>Create your first bot to start chatting and using its personal mini-desktop.</T>
