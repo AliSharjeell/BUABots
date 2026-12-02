@@ -10,6 +10,14 @@ html[data-buabot-glass="true"] body {
   background-image: none !important;
 }
 
+/* Remove the 6px Windows resize inset on #root so transparent Acrylic does not
+ * bleed through as a grey vertical line along the right edge of the window. */
+html[data-buabot-glass="true"] #root,
+html.electron-windows #root {
+  --desktop-window-right-resize-inset: 0px;
+  padding-right: 0 !important;
+}
+
 /* Sync Glisse dark tokens with T3 Code's .dark class on <html>. */
 html.dark {
   --lg-foreground: rgb(245 245 245);
