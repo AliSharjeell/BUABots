@@ -1,10 +1,10 @@
 # BUABot
 
-BUABot is a desktop multi-bot environment where every bot gets its own customizable interactive avatar, real provider-backed chat workspace, and isolated Linux mini-desktop.
+BUABot is a desktop multi-bot environment cloned from [T3 Code](https://github.com/pingdotgg/t3code), where threads are replaced with autonomous bots that each get their own customizable interactive avatar, real provider-backed chat workspace, and isolated Linux mini-desktop.
 
 ## Features
 
-- **Multi-Bot Workspace**: Create, customize, and switch between autonomous bots in a clean desktop workspace with isolated `~/.buabot` state.
+- **T3 Code Foundation**: Cloned from [T3 Code](https://github.com/pingdotgg/t3code) with an Electron + React + Effect server architecture, rebranded to BUABot with isolated `~/.buabot` state.
 - **Glisse Liquid Glass Sidebar**: Translucent monochrome-tinted Liquid Glass sidebar using [Glisse](https://github.com/0kzh/glisse), Windows Acrylic, and macOS vibrancy.
 - **Interactive Bot Avatars**: Powered by [Open Bot Avatar](https://github.com/DominikScholz/open-bot-avatar) with `flat`, `fluffy`, and `glass` materials, preset silhouettes, custom SVG JSON support, and live state animations.
 - **Per-Bot Mini-Desktop**: Powered by [agent-gui-terminal](https://github.com/AliSharjeell/agent-gui-terminal) (`services/agent-gui-terminal`, `agui` daemon on `127.0.0.1:7800`) providing each bot with an isolated Linux mini-OS (Xvfb, Openbox, Chrome, noVNC) and a resizable live split preview with human-in-the-loop takeover.
