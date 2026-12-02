@@ -17,15 +17,6 @@ import { useBotStore } from "./botStore";
 import { MiniDesktopPreview } from "./MiniDesktopPreview";
 import { buabotApiUrl, type BotRecord } from "./types";
 
-const QUICK_COMMANDS = [
-  { label: "/start", cmd: "/start" },
-  { label: "/open github", cmd: "/open https://github.com" },
-  { label: "/app terminal", cmd: "/app terminal" },
-  { label: "/tile tile-2", cmd: "/tile tile-2" },
-  { label: "/shot", cmd: "/shot" },
-  { label: "/help", cmd: "/help" },
-] as const;
-
 function BotChatPane({ bot }: { readonly bot: BotRecord }) {
   const gt = useGT();
   const sendMessage = useBotStore((s) => s.sendMessage);
@@ -109,23 +100,9 @@ function BotChatPane({ bot }: { readonly bot: BotRecord }) {
         </div>
       </div>
 
-      {/* Quick command chips + T3-style floating composer */}
+      {/* T3-style floating composer */}
       <div className="shrink-0 px-4 pb-4 pt-2 sm:px-6">
-        <div className="mx-auto max-w-2xl space-y-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {QUICK_COMMANDS.map((item) => (
-              <button
-                key={item.cmd}
-                type="button"
-                disabled={sending}
-                onClick={() => void handleSend(item.cmd)}
-                className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-2xs text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground disabled:opacity-40"
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
+        <div className="mx-auto max-w-2xl">
           <form
             onSubmit={(event) => {
               event.preventDefault();
