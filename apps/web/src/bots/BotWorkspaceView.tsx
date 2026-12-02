@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Glass } from "glisse";
 import { T, useGT } from "gt-react";
 import {
@@ -17,6 +17,23 @@ import { BotT3ChatPane } from "./BotT3ChatPane";
 import { useBotStore } from "./botStore";
 import { MiniDesktopPreview } from "./MiniDesktopPreview";
 
+const DESKTOP_WIDTH_STORAGE_KEY = "buabot:split-desktop-width-pct";
+const DEFAULT_DESKTOP_WIDTH_PCT = 52;
+const MIN_DESKTOP_WIDTH_PCT = 26;
+const MAX_DESKTOP_WIDTH_PCT = 74;
+
+function readStoredDesktopWidthPct(): number {
+  try {
+    const raw = window.localStorage.getItem(DESKTOP_WIDTH_STORAGE_KEY);
+    if (!raw) return DEFAULT_DESKTOP_WIDTH_PCT;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return DEFAULT_DESKTOP_WIDTH_PCT;
+    return Math.max(MIN_DESKTOP_WIDTH_PCT, Math.min(MAX_DESKTOP_WIDTH_PCT, parsed));
+  } catch {
+    return DEFAULT_DESKTOP_WIDTH_PCT;
+  }
+}
+
 export function BotWorkspaceView() {
   const gt = useGT();
   const bots = useBotStore((s) => s.bots);
@@ -27,6 +44,49 @@ export function BotWorkspaceView() {
 
   const [layout, setLayout] = useState<"chat" | "split" | "desktop">("split");
   const [agentWorking, setAgentWorking] = useState(false);
+  const [desktopWidthPct, setDesktopWidthPct] = useState<number>(() =>
+    typeof window !== "undefined" ? readStoredDesktopWidthPct() : DEFAULT_DESKTOP_WIDTH_PCT,
+  );
+  const [isResizing, setIsResizing] = useState(false);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const handleResizePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const container = splitContainerRef.current;
+    if (!container) return;
+
+    setIsResizing(true);
+    let latestPct = desktopWidthPct;
+
+    const handleMove = (moveEvent: PointerEvent) => {
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const rightPixels = rect.right - moveEvent.clientX;
+      const nextPct = Math.max(
+        MIN_DESKTOP_WIDTH_PCT,
+        Math.min(MAX_DESKTOP_WIDTH_PCT, (rightPixels / rect.width) * 100),
+      );
+      latestPct = Math.round(nextPct * 10) / 10;
+      setDesktopWidthPct(latestPct);
+    };
+
+    const handleUp = () => {
+      setIsResizing(false);
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointercancel", handleUp);
+      try {
+        window.localStorage.setItem(DESKTOP_WIDTH_STORAGE_KEY, String(latestPct));
+      } catch {
+        // Ignore storage errors.
+      }
+    };
+
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", handleUp);
+    window.addEventListener("pointercancel", handleUp);
+  };
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hydrates initial bots list from the BUABot server API on mount
   useEffect(() => {
@@ -174,14 +234,15 @@ export function BotWorkspaceView() {
         </div>
       </header>
 
-      {/* Main Split Body: Real T3 Provider ChatView + Live Mini-Desktop Preview */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      {/* Main Split Body: Real T3 Provider ChatView + Resizable Live Mini-Desktop Preview */}
+      <div
+        ref={splitContainerRef}
+        className={cn("flex min-h-0 flex-1 overflow-hidden", isResizing && "select-none")}
+      >
         {layout !== "desktop" ? (
           <div
-            className={cn(
-              "flex min-h-0 min-w-0 flex-col",
-              layout === "split" ? "w-[48%] min-w-[340px] border-r border-border" : "flex-1",
-            )}
+            className="flex min-h-0 min-w-0 flex-1 flex-col"
+            style={layout === "split" ? { minWidth: 280 } : undefined}
           >
             <BotT3ChatPane
               key={activeBot.id}
@@ -191,9 +252,57 @@ export function BotWorkspaceView() {
           </div>
         ) : null}
 
+        {layout === "split" ? (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={gt("Resize mini-desktop panel width")}
+            tabIndex={0}
+            onPointerDown={handleResizePointerDown}
+            onDoubleClick={() => {
+              setDesktopWidthPct(DEFAULT_DESKTOP_WIDTH_PCT);
+              try {
+                window.localStorage.setItem(
+                  DESKTOP_WIDTH_STORAGE_KEY,
+                  String(DEFAULT_DESKTOP_WIDTH_PCT),
+                );
+              } catch {
+                // Ignore storage errors.
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowLeft") {
+                event.preventDefault();
+                setDesktopWidthPct((pct) => Math.min(MAX_DESKTOP_WIDTH_PCT, pct + 3));
+              } else if (event.key === "ArrowRight") {
+                event.preventDefault();
+                setDesktopWidthPct((pct) => Math.max(MIN_DESKTOP_WIDTH_PCT, pct - 3));
+              }
+            }}
+            className={cn(
+              "group relative z-10 flex w-1.5 shrink-0 cursor-col-resize items-center justify-center bg-border/60 transition-colors hover:bg-primary/45",
+              isResizing && "bg-primary/60",
+            )}
+          >
+            <span
+              className={cn(
+                "h-10 w-0.5 rounded-full bg-muted-foreground/40 transition-colors group-hover:bg-foreground/75",
+                isResizing && "bg-foreground",
+              )}
+            />
+          </div>
+        ) : null}
+
         {layout !== "chat" ? (
-          <div className="min-h-0 min-w-0 flex-1">
-            <MiniDesktopPreview key={activeBot.id} bot={activeBot} />
+          <div
+            className="min-h-0 min-w-0 shrink-0"
+            style={
+              layout === "split"
+                ? { width: `${desktopWidthPct}%`, minWidth: 260 }
+                : { flex: 1 }
+            }
+          >
+            <MiniDesktopPreview key={activeBot.id} bot={activeBot} isResizing={isResizing} />
           </div>
         ) : null}
       </div>
