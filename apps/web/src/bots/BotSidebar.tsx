@@ -144,11 +144,6 @@ export function BotSidebar() {
                         <span className="truncate text-xs font-semibold text-sidebar-foreground">
                           {bot.name}
                         </span>
-                        {bot.liveDesktop?.display ? (
-                          <span className="rounded bg-black/25 px-1 py-0.25 font-mono text-3xs text-sidebar-muted-foreground">
-                            {bot.liveDesktop.display}
-                          </span>
-                        ) : null}
                       </div>
                       {bot.role ? (
                         <p className="truncate text-2xs text-sidebar-muted-foreground">{bot.role}</p>
