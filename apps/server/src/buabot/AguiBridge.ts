@@ -104,12 +104,48 @@ export interface AguiBridgeHandle {
   readonly clickInGui: (
     name: string,
     input: {
-      readonly x: number;
-      readonly y: number;
+      readonly x?: number;
+      readonly y?: number;
+      readonly elementToken?: string;
+      readonly pid?: number;
       readonly button?: string;
       readonly clicks?: number;
       readonly agentId?: string;
     },
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly setValueInGui: (
+    name: string,
+    input: { readonly elementToken: string; readonly value: string; readonly pid?: number },
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly verifyInGui: (
+    name: string,
+    input: {
+      readonly expect: ReadonlyArray<Record<string, unknown>>;
+      readonly pid?: number;
+      readonly windowId?: number;
+    },
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly parseScreen: (name: string) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly browserState: (
+    name: string,
+    options?: { readonly query?: string; readonly maxRefs?: number },
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly browserClick: (
+    name: string,
+    ref: string,
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly browserType: (
+    name: string,
+    input: {
+      readonly ref: string;
+      readonly text: string;
+      readonly replace?: boolean;
+      readonly enter?: boolean;
+    },
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly browserNavigate: (
+    name: string,
+    url: string,
   ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
   readonly typeInGui: (
     name: string,
@@ -307,12 +343,76 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
         "POST",
         `/api/guis/${encodeURIComponent(name)}/click`,
         {
-          x: input.x,
-          y: input.y,
+          ...(input.x !== undefined ? { x: input.x } : {}),
+          ...(input.y !== undefined ? { y: input.y } : {}),
+          ...(input.elementToken !== undefined ? { element_token: input.elementToken } : {}),
+          ...(input.pid !== undefined ? { pid: input.pid } : {}),
           button: input.button ?? "left",
           clicks: input.clicks ?? 1,
           smooth: true,
         },
+      ),
+
+    setValueInGui: (name, input) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/guis/${encodeURIComponent(name)}/set-value`,
+        {
+          element_token: input.elementToken,
+          value: input.value,
+          ...(input.pid !== undefined ? { pid: input.pid } : {}),
+        },
+      ),
+
+    verifyInGui: (name, input) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/guis/${encodeURIComponent(name)}/verify`,
+        {
+          expect: input.expect,
+          ...(input.pid !== undefined ? { pid: input.pid } : {}),
+          ...(input.windowId !== undefined ? { window_id: input.windowId } : {}),
+        },
+      ),
+
+    parseScreen: (name) =>
+      requestJson<Record<string, unknown>>("GET", `/api/guis/${encodeURIComponent(name)}/parse`),
+
+    browserState: (name, options) => {
+      const params = new URLSearchParams();
+      if (options?.query) params.set("query", options.query);
+      if (options?.maxRefs) params.set("max_refs", String(options.maxRefs));
+      const qs = params.toString();
+      return requestJson<Record<string, unknown>>(
+        "GET",
+        `/api/guis/${encodeURIComponent(name)}/browser/state${qs ? `?${qs}` : ""}`,
+      );
+    },
+
+    browserClick: (name, ref) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/guis/${encodeURIComponent(name)}/browser/click`,
+        { ref },
+      ),
+
+    browserType: (name, input) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/guis/${encodeURIComponent(name)}/browser/type`,
+        {
+          ref: input.ref,
+          text: input.text,
+          replace: input.replace ?? false,
+          enter: input.enter ?? false,
+        },
+      ),
+
+    browserNavigate: (name, url) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/guis/${encodeURIComponent(name)}/browser/navigate`,
+        { url },
       ),
 
     typeInGui: (name, input) =>
