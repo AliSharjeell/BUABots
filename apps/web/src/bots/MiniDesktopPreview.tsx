@@ -18,6 +18,13 @@ function buildLiveNovncUrl(rawUrl: string | undefined, port: number | undefined)
     if (!parsed.searchParams.has("resize")) parsed.searchParams.set("resize", "scale");
     if (!parsed.searchParams.has("reconnect")) parsed.searchParams.set("reconnect", "true");
     if (!parsed.searchParams.has("show_dot")) parsed.searchParams.set("show_dot", "true");
+    const isLocalhost =
+      parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost" || parsed.hostname === "::1";
+    if (isLocalhost) {
+      // Avoid zlib deflate/inflate CPU overhead on loopback while keeping crisp text quality.
+      if (!parsed.searchParams.has("compression")) parsed.searchParams.set("compression", "0");
+      if (!parsed.searchParams.has("quality")) parsed.searchParams.set("quality", "7");
+    }
     return parsed.toString();
   } catch {
     return base;
