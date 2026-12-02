@@ -176,6 +176,8 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
   });
 
   const ensureDaemon = Effect.fn("AguiBridge.ensureDaemon")(function* () {
+    const fastPing = yield* requestJson<{ readonly ok?: boolean }>("GET", "/api/ping");
+    if (fastPing.ok) return true;
     const ping = yield* requestJson<{ readonly ok?: boolean }>("GET", "/api/health");
     if (ping.ok) return true;
     if (Option.isNone(spawnerOption)) return false;
@@ -187,8 +189,10 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
         yield* proc.exitCode;
       }),
     ).pipe(Effect.timeoutOption(Duration.seconds(15)), Effect.ignore);
-    const recheck = yield* requestJson<{ readonly ok?: boolean }>("GET", "/api/health");
-    return recheck.ok;
+    const recheck = yield* requestJson<{ readonly ok?: boolean }>("GET", "/api/ping");
+    if (recheck.ok) return true;
+    const fallbackRecheck = yield* requestJson<{ readonly ok?: boolean }>("GET", "/api/health");
+    return fallbackRecheck.ok;
   });
 
   const handle: AguiBridgeHandle = {
