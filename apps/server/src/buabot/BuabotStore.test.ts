@@ -53,6 +53,11 @@ describe("BuabotStore", () => {
       expect(reloaded?.role).toBe("Browser QA");
       expect(reloaded?.messages.at(-1)?.content).toBe("/shot");
 
+      const agentsGuide = yield* fs.readFileString(`${reloaded!.workspacePath}/AGENTS.md`);
+      expect(agentsGuide).toContain("Realtime Visual Computer-Use Loop");
+      expect(agentsGuide).toContain(`agui spawn ${created.desktop.sessionName}`);
+      expect(agentsGuide).toContain("--- screen ui ---");
+
       const removed = yield* reloadedStore.remove(created.id);
       expect(removed?.id).toBe(created.id);
       expect(yield* reloadedStore.get(created.id)).toBeNull();
