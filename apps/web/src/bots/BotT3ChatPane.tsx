@@ -1,4 +1,4 @@
-import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { RegistryContext } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
@@ -8,7 +8,7 @@ import {
   ProjectId,
   ThreadId,
 } from "@t3tools/contracts";
-import { T } from "gt-react";
+import { T, useGT } from "gt-react";
 import { RefreshCwIcon } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
 
@@ -18,9 +18,13 @@ import {
   NO_PROVIDER_MODEL_SELECTION,
   resolveProjectDefaultProviderModelSelection,
 } from "../providerInstances";
-import { useProjects, useQuietThreadShell } from "../state/entities";
-import { useEnvironmentProviders, usePrimaryEnvironmentId } from "../state/environments";
-import { projectEnvironment } from "../state/projects";
+import { useQuietThreadShell } from "../state/entities";
+import {
+  readEnvironmentProviders,
+  useEnvironments,
+  usePrimaryEnvironmentId,
+} from "../state/environments";
+import { environmentProjects, projectEnvironment } from "../state/projects";
 import { environmentServerConfigsAtom } from "../state/server";
 import { useEnvironmentShellStatus } from "../state/shell";
 import { threadEnvironment } from "../state/threads";
@@ -38,50 +42,66 @@ export function BotT3ChatPane({
   readonly bot: BotRecord;
   readonly onWorkingChange?: (working: boolean) => void;
 }) {
+  const gt = useGT();
   const registry = useContext(RegistryContext);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const { environments } = useEnvironments();
   const linkBotThread = useBotStore((s) => s.linkBotThread);
-  const projects = useProjects();
-  const environmentServerConfigs = useAtomValue(environmentServerConfigsAtom);
+
+  const linkedEnvExists =
+    Boolean(bot.linkedEnvironmentId) &&
+    environments.some((env) => env.environmentId === bot.linkedEnvironmentId);
 
   const targetEnvironmentId =
-    (bot.linkedEnvironmentId ? EnvironmentId.make(bot.linkedEnvironmentId) : null) ??
-    primaryEnvironmentId;
-  const shellStatus = useEnvironmentShellStatus(targetEnvironmentId);
-  const providersByEnv = useEnvironmentProviders();
-  const providers = targetEnvironmentId ? (providersByEnv.get(targetEnvironmentId) ?? []) : [];
+    (linkedEnvExists && bot.linkedEnvironmentId
+      ? EnvironmentId.make(bot.linkedEnvironmentId)
+      : null) ??
+    primaryEnvironmentId ??
+    environments[0]?.environmentId ??
+    null;
 
-  const linkedThreadRef =
-    bot.linkedEnvironmentId && bot.linkedThreadId
+  const shellStatus = useEnvironmentShellStatus(targetEnvironmentId);
+
+  const [localThreadRef, setLocalThreadRef] = useState<{
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+  } | null>(null);
+
+  const storedThreadRef =
+    linkedEnvExists && bot.linkedEnvironmentId && bot.linkedThreadId
       ? scopeThreadRef(
           EnvironmentId.make(bot.linkedEnvironmentId),
           ThreadId.make(bot.linkedThreadId),
         )
       : null;
-  const linkedThreadShell = useQuietThreadShell(linkedThreadRef);
-  const isWorking = linkedThreadShell !== null && isThreadWorking(linkedThreadShell);
+
+  const activeThreadRef = localThreadRef ?? storedThreadRef;
+  const activeThreadShell = useQuietThreadShell(activeThreadRef);
+  const isWorking = activeThreadShell !== null && isThreadWorking(activeThreadShell);
 
   const [provisioningError, setProvisioningError] = useState<string | null>(null);
-  const [retryCount, setRetryCount] = useState(0);
-  const provisioningRef = useRef<string | null>(null);
+  const provisioningInFlightRef = useRef(false);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- notifies parent workspace when T3 agent thread active state changes so the open-bot-avatar animates
   useEffect(() => {
     onWorkingChange?.(isWorking);
   }, [isWorking, onWorkingChange]);
 
+  const hasLiveReadyThread =
+    localThreadRef !== null || (storedThreadRef !== null && activeThreadShell !== null);
+
   const needsProvision =
     targetEnvironmentId !== null &&
     shellStatus === "live" &&
     Boolean(bot.workspacePath) &&
-    (linkedThreadRef === null || linkedThreadShell === null);
+    provisioningError === null &&
+    !hasLiveReadyThread;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- provisions a dedicated T3 project and server thread for this bot once the local environment shell is live
   useEffect(() => {
     if (!needsProvision || targetEnvironmentId === null || !bot.workspacePath) return;
-    const attemptKey = `${bot.id}:${bot.linkedThreadId ?? "none"}:${retryCount}`;
-    if (provisioningRef.current === attemptKey) return;
-    provisioningRef.current = attemptKey;
+    if (provisioningInFlightRef.current) return;
+    provisioningInFlightRef.current = true;
 
     let cancelled = false;
     const workspacePath = bot.workspacePath;
@@ -90,8 +110,9 @@ export function BotT3ChatPane({
       setProvisioningError(null);
       try {
         const normalizedTarget = normalizeWorkspacePath(workspacePath);
+        const currentProjects = registry.get(environmentProjects.projectsAtom);
         const existingProject =
-          projects.find(
+          currentProjects.find(
             (project) =>
               project.environmentId === targetEnvironmentId &&
               ((bot.linkedProjectId && project.id === bot.linkedProjectId) ||
@@ -118,14 +139,16 @@ export function BotT3ChatPane({
             { label: projectEnvironment.create.label, reportFailure: false },
           );
           if (createProjectResult._tag !== "Success") {
-            throw new Error("Could not create bot workspace project in T3 server.");
+            throw new Error(gt("Could not create bot workspace project."));
           }
         }
 
+        const currentServerConfigs = registry.get(environmentServerConfigsAtom);
         const serverSettings =
-          environmentServerConfigs.get(targetEnvironmentId)?.settings ?? DEFAULT_SERVER_SETTINGS;
+          currentServerConfigs.get(targetEnvironmentId)?.settings ?? DEFAULT_SERVER_SETTINGS;
+        const currentProviders = readEnvironmentProviders(targetEnvironmentId) ?? [];
         const modelSelection =
-          resolveProjectDefaultProviderModelSelection(providers, serverSettings, projectId) ??
+          resolveProjectDefaultProviderModelSelection(currentProviders, serverSettings, projectId) ??
           NO_PROVIDER_MODEL_SELECTION;
 
         const threadId = newThreadId();
@@ -148,20 +171,26 @@ export function BotT3ChatPane({
           { label: threadEnvironment.create.label, reportFailure: false },
         );
         if (createThreadResult._tag !== "Success") {
-          throw new Error("Could not create bot agent thread.");
+          throw new Error(gt("Could not create bot agent thread."));
         }
 
+        const nextRef = scopeThreadRef(targetEnvironmentId, threadId);
         if (!cancelled) {
-          await linkBotThread(bot.id, {
-            linkedEnvironmentId: targetEnvironmentId,
-            linkedProjectId: projectId,
-            linkedThreadId: threadId,
-          });
+          setLocalThreadRef(nextRef);
         }
+
+        // Persist the linked thread to the BUABot store in the background without blocking ChatView mount.
+        void linkBotThread(bot.id, {
+          linkedEnvironmentId: targetEnvironmentId,
+          linkedProjectId: projectId,
+          linkedThreadId: threadId,
+        }).catch(() => undefined);
       } catch (error) {
         if (!cancelled) {
           setProvisioningError(error instanceof Error ? error.message : String(error));
         }
+      } finally {
+        provisioningInFlightRef.current = false;
       }
     };
 
@@ -172,28 +201,28 @@ export function BotT3ChatPane({
   }, [
     bot.id,
     bot.linkedProjectId,
-    bot.linkedThreadId,
     bot.name,
     bot.workspacePath,
-    environmentServerConfigs,
+    gt,
     linkBotThread,
     needsProvision,
-    projects,
-    providers,
     registry,
-    retryCount,
     targetEnvironmentId,
   ]);
 
-  if (linkedThreadRef !== null && linkedThreadShell !== null) {
+  if (activeThreadRef !== null && hasLiveReadyThread) {
     return (
-      <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
+      <div
+        data-buabot-chat-pane="true"
+        className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background"
+      >
         <ChatView
-          key={linkedThreadRef.threadId}
-          environmentId={linkedThreadRef.environmentId}
-          threadId={linkedThreadRef.threadId}
+          key={activeThreadRef.threadId}
+          environmentId={activeThreadRef.environmentId}
+          threadId={activeThreadRef.threadId}
           routeKind="server"
           hideHeader
+          placeholderOverride={gt("Message {name}", { name: bot.name })}
         />
       </div>
     );
@@ -206,13 +235,13 @@ export function BotT3ChatPane({
         <button
           type="button"
           onClick={() => {
-            provisioningRef.current = null;
-            setRetryCount((c) => c + 1);
+            provisioningInFlightRef.current = false;
+            setProvisioningError(null);
           }}
-          className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+          className="buabot-glass-card flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-foreground"
         >
           <RefreshCwIcon className="size-3.5" />
-          <T>Retry Agent Connection</T>
+          <T>Retry Connection</T>
         </button>
       </div>
     );
@@ -221,7 +250,7 @@ export function BotT3ChatPane({
   return (
     <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
       <p className="text-xs text-muted-foreground">
-        <T>Connecting bot to Antigravity / Codex / Claude providers...</T>
+        <T>Connecting workspace...</T>
       </p>
     </div>
   );
