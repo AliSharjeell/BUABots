@@ -21,39 +21,8 @@ permissions:
   contents: write
 
 jobs:
-  build_bundle:
-    name: Build JS bundle
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "26.13.1"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build desktop JS bundle
-        run: pnpm run build:desktop:bundle
-
-      - name: Upload JS bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: js-bundle
-          path: |
-            apps/server/dist
-            apps/web/dist
-            apps/desktop/dist-electron
-          retention-days: 1
-
   build_installer:
     name: Build ${{ matrix.label }}
-    needs: build_bundle
     strategy:
       fail-fast: false
       matrix:
@@ -100,16 +69,9 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Download JS bundle
-        uses: actions/download-artifact@v4
-        with:
-          name: js-bundle
-
-      - name: Package ${{ matrix.label }}
-        env:
-          T3CODE_DESKTOP_SKIP_BUILD: "1"
+      - name: Build and package ${{ matrix.label }}
         run: |
-          node scripts/build-desktop-artifact.ts --platform ${{ matrix.platform }} --target ${{ matrix.target }} --arch ${{ matrix.arch }} --build-version "${{ inputs.version || '0.1.0' }}" --output-dir release --skip-build
+          node scripts/build-desktop-artifact.ts --platform ${{ matrix.platform }} --target ${{ matrix.target }} --arch ${{ matrix.arch }} --build-version "${{ inputs.version || '0.1.0' }}" --output-dir release
 
       - name: Upload installer to GitHub Release
         env:
