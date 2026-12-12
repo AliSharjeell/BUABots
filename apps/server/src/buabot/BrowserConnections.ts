@@ -1,5 +1,6 @@
 import { HttpClient, HttpClientRequest } from "effect/http";
-import { parseJsonOrNull, stringifyJson } from "./jsonCodec.ts";
+import { stringifyJson } from "./jsonCodec.ts";
+import { desktopReply } from "./desktopReply.ts";
 import { CommandId, MessageId, ThreadId } from "@t3tools/contracts";
 import { subagentResultForRun } from "@t3tools/provider-core/server/subagentProjection";
 import * as Effect from "effect/Effect";
@@ -160,15 +161,10 @@ export const makeConnections = Effect.fn("BrowserConnections.make")(function* ()
       const encoded = Buffer.from(yield* stringifyJson(call)).toString("base64url");
       const res = yield* agui.execInGui(session, {
         command: "node ~/.agent-gui-terminal/openbua/desktop.mjs " + session + " call " + encoded,
-        timeout: 50,
+        timeout: 56,
         agentId: bot.id,
       });
-      const stdout = res.data?.stdout;
-      const value = typeof stdout === "string" ? yield* parseJsonOrNull(stdout) : null;
-      if (value) return value as Reply;
-      return {
-        error: "Start your mini-desktop with OpenBUA installed or connect Chrome.",
-      } as Reply;
+      return yield* desktopReply(res);
     }),
   };
 });

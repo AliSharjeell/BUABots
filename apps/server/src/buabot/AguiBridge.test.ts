@@ -8,6 +8,30 @@ import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 
 import { makeAguiBridge } from "./AguiBridge.ts";
+import { desktopReply } from "./desktopReply.ts";
+
+describe("OpenBUA desktop responses", () => {
+  it.effect(
+    "distinguishes a missing desktop from a disconnected extension and a rejected lease",
+    () =>
+      Effect.gen(function* () {
+        const reply = (status: number, data: Record<string, unknown> | null) =>
+          desktopReply({ ok: status === 200, status, data });
+        expect((yield* reply(404, null)).error).toMatch(/start/i);
+        expect((yield* reply(409, null)).error).toMatch(/another agent/i);
+        expect((yield* reply(200, { stdout: '{"error":"Pinned tab closed"}' })).error).toBe(
+          "Pinned tab closed",
+        );
+        expect((yield* reply(200, { stdout: "", stderr: "ENOENT: desktop.json" })).error).toMatch(
+          /running/,
+        );
+        expect((yield* reply(200, { truncated: true, stdout: "broken" })).error).toMatch(/large/);
+        expect((yield* reply(200, { stdout: '{"value":{"recording":false}}' })).value).toEqual({
+          recording: false,
+        });
+      }),
+  );
+});
 
 describe("AguiBridge.ensureDaemon", () => {
   it.effect("boots agui-daemon via ChildProcessSpawner when initially unreachable", () =>
