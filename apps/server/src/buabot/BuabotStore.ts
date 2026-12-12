@@ -299,7 +299,7 @@ export const makeBuabotStore = Effect.fn("BuabotStore.make")(function* (
   ) {
     const workspacePath = bot.workspacePath || path.join(workspacesRoot, bot.id);
     yield* fs.makeDirectory(workspacePath, { recursive: true }).pipe(Effect.ignore);
-    if (port > 0) {
+    if (port > 0 && !access.has(bot.id)) {
       const token =
         access.get(bot.id) ??
         Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex");
@@ -458,6 +458,10 @@ export const makeBuabotStore = Effect.fn("BuabotStore.make")(function* (
       const index = bots.findIndex((bot) => bot.id === id);
       if (index === -1) return null;
       const [removed] = bots.splice(index, 1);
+      if (access.delete(id))
+        yield* fs
+          .remove(path.join(stateDir, id + ".browser-key"), { force: true })
+          .pipe(Effect.ignore);
       yield* save();
       return removed ?? null;
     }),
