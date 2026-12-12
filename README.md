@@ -19,6 +19,10 @@
 - **Interactive Bot Avatars**: Powered by [Open Bot Avatar](https://github.com/DominikScholz/open-bot-avatar) with `flat`, `fluffy`, and `glass` materials, preset silhouettes, custom SVG JSON support, and live state animations.
 - **Per-Bot Mini-Desktop**: Powered by [agent-gui-terminal](https://github.com/AliSharjeell/agent-gui-terminal) (`services/agent-gui-terminal`, `agui` daemon on `127.0.0.1:7800`) providing each bot with an isolated Linux mini-OS (Xvfb, Openbox, Chrome, noVNC) and a resizable live split preview with human-in-the-loop takeover.
 
+## Browser automation
+
+The model selected in each bot's chat chooses OpenBUA actions. OpenBUA's own model setting applies when you use the extension independently. [Setup and first workflow](docs/user/openbua.md) covers personal Chrome, the mini-desktop, recordings and WhatsApp.
+
 ## Running BUA Bots
 
 1. Install workspace dependencies:
