@@ -1,0 +1,72 @@
+import { expect, it, vi } from "vite-plus/test";
+import { render } from "../../test/render";
+import { BotComputer } from "./Connections";
+import type { BotRecord } from "./types";
+
+const mock = vi.hoisted(() => ({ request: vi.fn() }));
+vi.mock("./types", () => ({ apiJson: mock.request }));
+vi.mock("./MiniDesktopPreview", () => ({ MiniDesktopPreview: () => <div>Isolated desktop</div> }));
+
+it("pairs a personal window, switches back and records an example for this bot", async () => {
+  let personal = false;
+  mock.request.mockImplementation((path: string, init: RequestInit) => {
+    expect(path).toBe("/bots/qa/connections");
+    const { action, name } = JSON.parse(String(init.body));
+    if (action === "pair") {
+      personal = true;
+      return { code: "test-pair" };
+    }
+    if (action === "disconnect") personal = false;
+    if (action === "workflow")
+      return {
+        value: {
+          recording: name === "start",
+          example: name === "stop" ? "Example text" : undefined,
+        },
+      };
+    return { personal };
+  });
+  const bot: BotRecord = {
+    id: "qa",
+    name: "QA",
+    role: "",
+    instructions: "",
+    status: "idle",
+    avatar: {
+      presetId: "cat",
+      color: "blue",
+      eyeColor: "black",
+      material: "flat",
+      depth: 1,
+      mood: "neutral",
+    },
+    desktop: {
+      sessionName: "buabot-qa",
+      defaultUrl: "",
+      width: 1280,
+      height: 800,
+      lite: false,
+      autoStart: false,
+      browser: "chrome",
+    },
+    createdAt: "",
+    updatedAt: "",
+    messages: [],
+    liveDesktop: null,
+  };
+  await using screen = await render(
+    <div style={{ height: 680, width: 460 }}>
+      <BotComputer bot={bot} isResizing={false} />
+    </div>,
+  );
+  const click = (name: string) => screen.getByRole("button", { name, exact: true }).click();
+  await click("Connections");
+  await click("Get pairing code");
+  await expect.element(screen.getByText("Personal Chrome")).toBeVisible();
+  await click("Return to mini-desktop");
+  await expect.element(screen.getByText("Isolated desktop")).toBeVisible();
+  await click("Workflows");
+  await click("Record workflow");
+  await click("Stop and save");
+  await expect.element(screen.getByRole("button", { name: "Run with this bot" })).toBeVisible();
+});
