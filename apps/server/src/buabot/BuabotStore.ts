@@ -215,6 +215,7 @@ function buildBotAgentsMarkdown(bot: BotRecord): string {
     "1. **Mini-desktop fallback only**: When OpenBUA is unavailable in the mini-desktop, run `agui browser-state " +
       session +
       "` (powered by trycua `semantic_v2`) to get typed interactive refs (`p1:0`, `p1:14`, ...), then drive the page with `agui browser-click`, `agui browser-type`, and `agui browser-nav` without guessing pixel coordinates.",
+    `A refused click did nothing. Use the refreshed refs, checking the intended section and nearby labels when names repeat. For a clearly identified menu button whose center is covered, try agui browser-click ${session} REF --input-route dom_event once. Verify the menu actually opened. Use a screenshot if unclear. Never infer an option is missing from a closed menu. Do not repeat an uncertain submission.`,
     "2. **Tier 2 (Native Linux Apps)**: `agui open`, `agui click`, `agui set-value`, `agui type`, `agui key`, and `agui state` automatically return the focused `window:` geometry and live `--- screen ui ---` AT-SPI tree with `<snapshot_id>:<row>` element tokens (e.g. `s00000001:14`). Click buttons via `agui click " +
       session +
       " --el s00000001:14` or fill inputs via `agui set-value`.",
@@ -237,7 +238,7 @@ function buildBotAgentsMarkdown(bot: BotRecord): string {
     `# Set AGUI_AGENT_ID=${bot.id} for every agui command so it uses your own desktop lease.`,
     `export AGUI_AGENT_ID=${bot.id}`,
     `# Boot your mini-desktop if not already running with your agent identity`,
-    `agui spawn ${session} --agent ${bot.id} --width ${bot.desktop.width} --height ${bot.desktop.height}`,
+    `agui spawn ${session} --fresh --agent ${bot.id} --width ${bot.desktop.width} --height ${bot.desktop.height}`,
     "",
     `# If your own session ever reports a stale lease, release it immediately:`,
     `agui release ${session} --agent ${bot.id}`,
