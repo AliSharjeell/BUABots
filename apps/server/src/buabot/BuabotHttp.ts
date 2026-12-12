@@ -636,9 +636,15 @@ export const layer = Layer.unwrap(
 
       if (rest === "/desktop/browser/click" && method === "POST") {
         const body = yield* readJsonBody(request);
+        const route = body.inputRoute ?? body.input_route ?? "trusted";
+        if (route !== "trusted" && route !== "dom_event") {
+          return jsonResponse({ error: "Unknown browser click route." }, 400);
+        }
         const res = yield* agui.browserClick(
           bot.desktop.sessionName,
           typeof body.ref === "string" ? body.ref : "",
+          route,
+          bot.id,
         );
         return jsonResponse(
           res.data ?? { ok: res.ok, error: res.error },

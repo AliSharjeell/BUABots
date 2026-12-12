@@ -138,6 +138,8 @@ export interface AguiBridgeHandle {
   readonly browserClick: (
     name: string,
     ref: string,
+    inputRoute?: "trusted" | "dom_event",
+    agentId?: string,
   ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
   readonly browserType: (
     name: string,
@@ -423,11 +425,11 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
       );
     },
 
-    browserClick: (name, ref) =>
+    browserClick: (name, ref, inputRoute = "trusted", agentId) =>
       requestJson<Record<string, unknown>>(
         "POST",
         `/api/guis/${encodeURIComponent(name)}/browser/click`,
-        { ref },
+        { ref, input_route: inputRoute, agent_id: agentId },
       ),
 
     browserType: (name, input) =>
