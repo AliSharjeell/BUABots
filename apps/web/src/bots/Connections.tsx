@@ -78,6 +78,7 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
     [busy, setBusy] = useState(false),
     [answer, setAnswer] = useState("");
   const id = bot.id;
+  const [copied, setCopied] = useState(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follow the server's phone pairing session
   useEffect(() => {
     const ac = new AbortController();
@@ -112,6 +113,7 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
       if (action === "workflow") setRecord(data.value ?? {});
       if (data.answer) setAnswer(data.answer);
       if (action === "pair" || action === "disconnect") {
+        setCopied(false);
         setCode(data.code ?? "");
         setRecord({});
       }
@@ -162,16 +164,29 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
                 )}
               </p>
               {code && (
-                <input
-                  className={input}
-                  readOnly
-                  type="password"
-                  autoComplete="off"
-                  aria-label={gt("Pairing code")}
-                  value={code}
-                  onFocus={(e) => e.target.select()}
-                  onClick={(e) => e.currentTarget.select()}
-                />
+                <div className="flex gap-2">
+                  <input
+                    className={input}
+                    readOnly
+                    type="password"
+                    autoComplete="off"
+                    aria-label={gt("Pairing code")}
+                    value={code}
+                    onFocus={(e) => e.target.select()}
+                    onClick={(e) => e.currentTarget.select()}
+                  />
+                  <button
+                    className={button}
+                    onClick={() =>
+                      void navigator.clipboard
+                        .writeText(code)
+                        .then(() => setCopied(true))
+                        .catch((e) => setError(String(e)))
+                    }
+                  >
+                    {copied ? gt("Copied") : gt("Copy")}
+                  </button>
+                </div>
               )}
               <div className="flex gap-2">
                 <button className={button} onClick={() => act("pair")}>
