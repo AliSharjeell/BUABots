@@ -48,7 +48,7 @@ function ChromePreview({ id }: { id: string }) {
           setFrame(result.value?.frame);
           setError("");
         } catch (e) {
-          setError(String(e));
+          setError(e instanceof Error ? e.message : String(e));
           setFrame(undefined);
         }
       }
@@ -97,7 +97,7 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
       void request(id, "status", {}, ac.signal)
         .then(setLinks)
         .catch((e) => {
-          if (!ac.signal.aborted) setError(String(e));
+          if (!ac.signal.aborted) setError(e instanceof Error ? e.message : String(e));
         });
     };
     read();
@@ -131,7 +131,7 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
       if (action === "whatsapp") setKey("");
       setLinks(await request(id, "status"));
     } catch (e) {
-      setError(String(e));
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -192,7 +192,7 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
                       void navigator.clipboard
                         .writeText(code)
                         .then(() => setCopied(true))
-                        .catch((e) => setError(String(e)))
+                        .catch((e) => setError(e instanceof Error ? e.message : String(e)))
                     }
                   >
                     {copied ? gt("Copied") : gt("Copy")}
