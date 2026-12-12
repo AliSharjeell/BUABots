@@ -361,6 +361,27 @@ export const layer = Layer.unwrap(
           return jsonResponse({ error: "Invalid workspace" }, 403);
         const { name, params } = yield* readJsonBody(request);
         if (typeof name !== "string") return jsonResponse({ error: "Missing tool" }, 400);
+        if (name === "start" || name === "stop") {
+          const current = yield* agui.getGui(bot.desktop.sessionName);
+          if (current?.lease?.agent_id && current.lease.agent_id !== bot.id)
+            return jsonResponse({ error: "This desktop has another active lease." }, 409);
+          if (name === "stop") {
+            if (!current) return jsonResponse({ value: "Already stopped" });
+            const result = yield* agui.stopGui(bot.desktop.sessionName);
+            return jsonResponse(result.ok ? { value: "Stopped" } : { error: result.error });
+          }
+          if (current) return jsonResponse({ value: "Already running" });
+          const result = yield* agui.spawnGui({
+            name: bot.desktop.sessionName,
+            width: bot.desktop.width,
+            height: bot.desktop.height,
+            browser: bot.desktop.browser,
+            lite: bot.desktop.lite,
+            url: bot.desktop.defaultUrl,
+            agentId: bot.id,
+          });
+          return jsonResponse(result.ok ? { value: "Started" } : { error: result.error });
+        }
         const call =
           name === "workflow"
             ? { op: "workflow", args: { name: "read" } }

@@ -161,6 +161,7 @@ export const makeConnections = Effect.fn("BrowserConnections.make")(function* ()
       const res = yield* agui.execInGui(session, {
         command: "node ~/.agent-gui-terminal/openbua/desktop.mjs " + session + " call " + encoded,
         timeout: 50,
+        agentId: bot.id,
       });
       const stdout = res.data?.stdout;
       const value = typeof stdout === "string" ? yield* parseJsonOrNull(stdout) : null;

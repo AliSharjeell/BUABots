@@ -331,19 +331,18 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
       yield* ensureDaemon();
       const startupUrl = input.url?.trim() ?? "";
       // Do not lock an exclusive agent_id lease on spawn so any provider CLI/agent driving this bot can control the desktop.
-      return yield* requestJson<{ readonly gui: AguiGuiSession; readonly resource_warning?: string }>(
-        "POST",
-        "/api/guis",
-        {
-          name: input.name,
-          width: input.width ?? 1280,
-          height: input.height ?? 800,
-          launch_browser: startupUrl.length > 0 || input.name.startsWith("buabot-"),
-          browser: input.browser ?? "chrome",
-          lite: input.lite ?? false,
-          ...(startupUrl.length > 0 ? { url: startupUrl } : {}),
-        },
-      );
+      return yield* requestJson<{
+        readonly gui: AguiGuiSession;
+        readonly resource_warning?: string;
+      }>("POST", "/api/guis", {
+        name: input.name,
+        width: input.width ?? 1280,
+        height: input.height ?? 800,
+        launch_browser: startupUrl.length > 0 || input.name.startsWith("buabot-"),
+        browser: input.browser ?? "chrome",
+        lite: input.lite ?? false,
+        ...(startupUrl.length > 0 ? { url: startupUrl } : {}),
+      });
     }),
 
     stopGui: (name) =>
@@ -360,40 +359,29 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
       ),
 
     openInGui: (name, input) =>
-      requestJson<Record<string, unknown>>(
-        "POST",
-        `/api/guis/${encodeURIComponent(name)}/open`,
-        {
-          url: input.url,
-          app: input.app,
-          command: input.command,
-        },
-      ),
+      requestJson<Record<string, unknown>>("POST", `/api/guis/${encodeURIComponent(name)}/open`, {
+        url: input.url,
+        app: input.app,
+        command: input.command,
+      }),
 
     execInGui: (name, input) =>
-      requestJson<Record<string, unknown>>(
-        "POST",
-        `/api/guis/${encodeURIComponent(name)}/exec`,
-        {
-          command: input.command,
-          timeout: input.timeout ?? 20,
-        },
-      ),
+      requestJson<Record<string, unknown>>("POST", `/api/guis/${encodeURIComponent(name)}/exec`, {
+        command: input.command,
+        timeout: input.timeout ?? 20,
+        ...(input.agentId ? { agent_id: input.agentId } : {}),
+      }),
 
     clickInGui: (name, input) =>
-      requestJson<Record<string, unknown>>(
-        "POST",
-        `/api/guis/${encodeURIComponent(name)}/click`,
-        {
-          ...(input.x !== undefined ? { x: input.x } : {}),
-          ...(input.y !== undefined ? { y: input.y } : {}),
-          ...(input.elementToken !== undefined ? { element_token: input.elementToken } : {}),
-          ...(input.pid !== undefined ? { pid: input.pid } : {}),
-          button: input.button ?? "left",
-          clicks: input.clicks ?? 1,
-          smooth: true,
-        },
-      ),
+      requestJson<Record<string, unknown>>("POST", `/api/guis/${encodeURIComponent(name)}/click`, {
+        ...(input.x !== undefined ? { x: input.x } : {}),
+        ...(input.y !== undefined ? { y: input.y } : {}),
+        ...(input.elementToken !== undefined ? { element_token: input.elementToken } : {}),
+        ...(input.pid !== undefined ? { pid: input.pid } : {}),
+        button: input.button ?? "left",
+        clicks: input.clicks ?? 1,
+        smooth: true,
+      }),
 
     setValueInGui: (name, input) =>
       requestJson<Record<string, unknown>>(
@@ -407,15 +395,11 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
       ),
 
     verifyInGui: (name, input) =>
-      requestJson<Record<string, unknown>>(
-        "POST",
-        `/api/guis/${encodeURIComponent(name)}/verify`,
-        {
-          expect: input.expect,
-          ...(input.pid !== undefined ? { pid: input.pid } : {}),
-          ...(input.windowId !== undefined ? { window_id: input.windowId } : {}),
-        },
-      ),
+      requestJson<Record<string, unknown>>("POST", `/api/guis/${encodeURIComponent(name)}/verify`, {
+        expect: input.expect,
+        ...(input.pid !== undefined ? { pid: input.pid } : {}),
+        ...(input.windowId !== undefined ? { window_id: input.windowId } : {}),
+      }),
 
     parseScreen: (name) =>
       requestJson<Record<string, unknown>>("GET", `/api/guis/${encodeURIComponent(name)}/parse`),
@@ -458,32 +442,20 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
       ),
 
     typeInGui: (name, input) =>
-      requestJson<Record<string, unknown>>(
-        "POST",
-        `/api/guis/${encodeURIComponent(name)}/type`,
-        {
-          text: input.text,
-          enter: input.enter ?? false,
-        },
-      ),
+      requestJson<Record<string, unknown>>("POST", `/api/guis/${encodeURIComponent(name)}/type`, {
+        text: input.text,
+        enter: input.enter ?? false,
+      }),
 
     pressKeyInGui: (name, input) =>
-      requestJson<Record<string, unknown>>(
-        "POST",
-        `/api/guis/${encodeURIComponent(name)}/key`,
-        {
-          keys: input.keys,
-        },
-      ),
+      requestJson<Record<string, unknown>>("POST", `/api/guis/${encodeURIComponent(name)}/key`, {
+        keys: input.keys,
+      }),
 
     windowAction: (name, input) =>
-      requestJson<Record<string, unknown>>(
-        "POST",
-        `/api/guis/${encodeURIComponent(name)}/window`,
-        {
-          action: input.action,
-        },
-      ),
+      requestJson<Record<string, unknown>>("POST", `/api/guis/${encodeURIComponent(name)}/window`, {
+        action: input.action,
+      }),
 
     needHuman: (name, reason) =>
       requestJson<Record<string, unknown>>(
