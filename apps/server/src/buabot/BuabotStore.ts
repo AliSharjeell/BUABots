@@ -1,4 +1,3 @@
-import * as NodeCrypto from "node:crypto";
 import { workspaceBrowser } from "./workspaceBrowser.ts";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -301,15 +300,19 @@ export const makeBuabotStore = Effect.fn("BuabotStore.make")(function* (
     const workspacePath = bot.workspacePath || path.join(workspacesRoot, bot.id);
     yield* fs.makeDirectory(workspacePath, { recursive: true }).pipe(Effect.ignore);
     if (port > 0) {
-      const token = access.get(bot.id) ?? NodeCrypto.randomBytes(32).toString("hex");
+      const token =
+        access.get(bot.id) ??
+        Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex");
       access.set(bot.id, token);
       const secretPath = path.join(stateDir, bot.id + ".browser-key");
-      yield* fs.writeFileString(secretPath, token, { mode: 0o600 });
-      yield* fs.writeFileString(
-        path.join(workspacePath, "openbua.mjs"),
-        workspaceBrowser(bot.id, port, secretPath),
-        { mode: 0o600 },
-      );
+      yield* fs.writeFileString(secretPath, token, { mode: 0o600 }).pipe(Effect.orDie);
+      yield* fs
+        .writeFileString(
+          path.join(workspacePath, "openbua.mjs"),
+          workspaceBrowser(bot.id, port, secretPath),
+          { mode: 0o600 },
+        )
+        .pipe(Effect.orDie);
     }
     const guide = buildBotAgentsMarkdown(bot);
     yield* fs.writeFileString(path.join(workspacePath, "AGENTS.md"), guide).pipe(Effect.ignore);
