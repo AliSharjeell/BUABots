@@ -15,6 +15,24 @@ describe("BuabotStore", () => {
     expect(slugifyBotSession("   ", "bot-abcdef")).toBe("buabot-bot-abcdef");
   });
 
+  it.effect("keeps browser credentials outside workspaces and revokes deleted bots", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "openbua-test-" });
+      const store = yield* makeBuabotStore(root, 19876);
+      const [atlas, pixel] = yield* store.list();
+      const key = yield* fs.readFileString(root + "/" + atlas!.id + ".browser-key");
+      expect(store.canDrive(atlas!.id, key)).toBe(true);
+      expect(store.canDrive(pixel!.id, key)).toBe(false);
+      expect(store.canDrive(atlas!.id, undefined)).toBe(false);
+      const cli = yield* fs.readFileString(atlas!.workspacePath + "/openbua.mjs");
+      expect(cli).not.toContain(key);
+      yield* store.remove(atlas!.id);
+      expect(store.canDrive(atlas!.id, key)).toBe(false);
+      expect(yield* fs.exists(root + "/" + atlas!.id + ".browser-key")).toBe(false);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
   it.effect("seeds starter bots and persists create, update, message, and delete", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
