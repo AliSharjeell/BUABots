@@ -338,7 +338,7 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
           name: input.name,
           width: input.width ?? 1280,
           height: input.height ?? 800,
-          launch_browser: startupUrl.length > 0,
+          launch_browser: startupUrl.length > 0 || input.name.startsWith("buabot-"),
           browser: input.browser ?? "chrome",
           lite: input.lite ?? false,
           ...(startupUrl.length > 0 ? { url: startupUrl } : {}),
