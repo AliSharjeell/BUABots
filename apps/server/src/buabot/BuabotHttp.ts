@@ -1,10 +1,19 @@
+import { AuthAccessWriteScope } from "@t3tools/contracts";
+import { EnvironmentAuth } from "../auth/EnvironmentAuth.ts";
+import { makeConnections } from "./BrowserConnections.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { HttpClient, HttpClientRequest, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import {
+  HttpClient,
+  HttpClientRequest,
+  HttpRouter,
+  HttpServerRequest,
+  HttpServerResponse,
+} from "effect/http";
 
 import * as ServerConfig from "../config.ts";
 import { requestUrl } from "../requestUrl.ts";
@@ -33,9 +42,7 @@ const readJsonBody = Effect.fn("BuabotHttp.readJsonBody")(function* (
   const raw = yield* request.text.pipe(Effect.orElseSucceed(() => ""));
   if (!raw.trim()) return {} as Record<string, unknown>;
   const parsed = yield* parseJsonOrNull(raw);
-  return typeof parsed === "object" && parsed !== null
-    ? (parsed as Record<string, unknown>)
-    : {};
+  return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : {};
 });
 
 const runBotSlashCommand = Effect.fn("BuabotHttp.runBotSlashCommand")(function* (input: {
@@ -240,7 +247,9 @@ export const layer = Layer.unwrap(
       Config.withDefault("http://127.0.0.1:7800"),
       Effect.orElseSucceed(() => "http://127.0.0.1:7800"),
     );
-    const store = yield* makeBuabotStore(config.stateDir);
+    const store = yield* makeBuabotStore(config.stateDir, config.port);
+    const auth = yield* EnvironmentAuth;
+    const connections = yield* makeConnections();
     const agui = yield* makeAguiBridge(aguiUrl);
     const httpClient = yield* HttpClient.HttpClient;
 
@@ -339,6 +348,68 @@ export const layer = Layer.unwrap(
         return jsonResponse({ error: `Bot '${botId}' not found` }, 404);
       }
 
+      if (rest === "/browser/agent" && method === "POST") {
+        if (!store.canDrive(botId, request.headers["x-bot-access"]))
+          return jsonResponse({ error: "Invalid workspace" }, 403);
+        const { name, params } = yield* readJsonBody(request);
+        if (typeof name !== "string") return jsonResponse({ error: "Missing tool" }, 400);
+        const call =
+          name === "workflow"
+            ? { op: "workflow", args: { name: "read" } }
+            : name === "catalog"
+              ? { op: "catalog" }
+              : { op: "tool", args: { name, params } };
+        return jsonResponse(yield* connections.call(bot, agui, call));
+      }
+      if (rest === "/connections" && method === "POST") {
+        const session = yield* auth
+          .authenticateHttpRequest(request)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (!session?.scopes.includes(AuthAccessWriteScope))
+          return jsonResponse({ error: "Administrator sign-in required" }, 403);
+        const body = yield* readJsonBody(request);
+        const action = body.action;
+        if (action === "pair") return jsonResponse({ code: yield* connections.pair(botId) });
+        if (action === "disconnect") yield* connections.disconnect(botId);
+        if (action === "whatsapp") {
+          if (
+            typeof body.key !== "string" ||
+            !(yield* connections.connectPhone(bot, body.key.trim()))
+          )
+            return jsonResponse({ error: "Open bot chat and use a unique agent key." }, 400);
+        }
+        if (action === "unlink") connections.unlink(botId);
+        if (action === "preview" && connections.status(botId).personal)
+          return jsonResponse(yield* connections.call(bot, agui, { op: "preview" }));
+        if (action === "workflow") {
+          const name = String(body.name);
+          if (!["read", "start", "mark", "frame", "stop", "cancel", "delete"].includes(name))
+            return jsonResponse({ error: "Invalid action" }, 400);
+          return jsonResponse(
+            yield* connections.call(bot, agui, {
+              op: "workflow",
+              args: {
+                name,
+                params: { goal: body.goal, reason: body.reason, excerpts: body.excerpts === true },
+              },
+            }),
+          );
+        }
+        if (action === "run") {
+          const result = yield* connections.call(bot, agui, {
+            op: "workflow",
+            args: { name: "read" },
+          });
+          const value = result.value as { example?: string } | undefined;
+          if (!value?.example) return jsonResponse({ error: "Save a workflow first." }, 400);
+          const answer = yield* connections
+            .ask(bot, value.example)
+            .pipe(Effect.orElseSucceed(() => "Could not start this bot. Check its chat."));
+          return jsonResponse({ answer });
+        }
+        return jsonResponse(connections.status(botId));
+      }
+
       if (rest === "" && method === "GET") {
         const liveDesktop = yield* agui.getGui(bot.desktop.sessionName);
         return jsonResponse({ bot: { ...bot, liveDesktop } });
@@ -356,6 +427,8 @@ export const layer = Layer.unwrap(
 
       if ((rest === "" && method === "DELETE") || (rest === "/delete" && method === "POST")) {
         yield* agui.stopGui(bot.desktop.sessionName);
+        connections.unlink(botId);
+        yield* connections.disconnect(botId);
         yield* store.remove(botId);
         return jsonResponse({ ok: true, id: botId });
       }
@@ -435,7 +508,10 @@ export const layer = Layer.unwrap(
           ...(typeof body.command === "string" ? { command: body.command } : {}),
           agentId: bot.id,
         });
-        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+        return jsonResponse(
+          res.data ?? { ok: res.ok, error: res.error },
+          res.ok ? 200 : res.status,
+        );
       }
 
       if (rest === "/desktop/exec" && method === "POST") {
@@ -445,7 +521,10 @@ export const layer = Layer.unwrap(
           command,
           agentId: bot.id,
         });
-        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+        return jsonResponse(
+          res.data ?? { ok: res.ok, error: res.error },
+          res.ok ? 200 : res.status,
+        );
       }
 
       if (rest === "/desktop/click" && method === "POST") {
@@ -463,7 +542,10 @@ export const layer = Layer.unwrap(
           ...(typeof body.clicks === "number" ? { clicks: body.clicks } : {}),
           agentId: bot.id,
         });
-        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+        return jsonResponse(
+          res.data ?? { ok: res.ok, error: res.error },
+          res.ok ? 200 : res.status,
+        );
       }
 
       if (rest === "/desktop/set-value" && method === "POST") {
@@ -479,7 +561,10 @@ export const layer = Layer.unwrap(
           value: typeof body.value === "string" ? body.value : "",
           ...(typeof body.pid === "number" ? { pid: body.pid } : {}),
         });
-        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+        return jsonResponse(
+          res.data ?? { ok: res.ok, error: res.error },
+          res.ok ? 200 : res.status,
+        );
       }
 
       if (rest === "/desktop/verify" && method === "POST") {
@@ -492,12 +577,18 @@ export const layer = Layer.unwrap(
           ...(typeof body.pid === "number" ? { pid: body.pid } : {}),
           ...(typeof body.windowId === "number" ? { windowId: body.windowId } : {}),
         });
-        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+        return jsonResponse(
+          res.data ?? { ok: res.ok, error: res.error },
+          res.ok ? 200 : res.status,
+        );
       }
 
       if (rest === "/desktop/parse" && method === "GET") {
         const res = yield* agui.parseScreen(bot.desktop.sessionName);
-        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+        return jsonResponse(
+          res.data ?? { ok: res.ok, error: res.error },
+          res.ok ? 200 : res.status,
+        );
       }
 
       if (rest === "/desktop/browser/state" && method === "GET") {
@@ -508,7 +599,10 @@ export const layer = Layer.unwrap(
           ...(query ? { query } : {}),
           ...(typeof maxRefs === "number" && Number.isFinite(maxRefs) ? { maxRefs } : {}),
         });
-        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+        return jsonResponse(
+          res.data ?? { ok: res.ok, error: res.error },
+          res.ok ? 200 : res.status,
+        );
       }
 
       if (rest === "/desktop/browser/click" && method === "POST") {
@@ -517,7 +611,10 @@ export const layer = Layer.unwrap(
           bot.desktop.sessionName,
           typeof body.ref === "string" ? body.ref : "",
         );
-        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+        return jsonResponse(
+          res.data ?? { ok: res.ok, error: res.error },
+          res.ok ? 200 : res.status,
+        );
       }
 
       if (rest === "/desktop/browser/type" && method === "POST") {
@@ -528,7 +625,10 @@ export const layer = Layer.unwrap(
           replace: Boolean(body.replace),
           enter: Boolean(body.enter),
         });
-        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+        return jsonResponse(
+          res.data ?? { ok: res.ok, error: res.error },
+          res.ok ? 200 : res.status,
+        );
       }
 
       if (rest === "/desktop/browser/navigate" && method === "POST") {
@@ -537,7 +637,10 @@ export const layer = Layer.unwrap(
           bot.desktop.sessionName,
           typeof body.url === "string" ? body.url : "",
         );
-        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+        return jsonResponse(
+          res.data ?? { ok: res.ok, error: res.error },
+          res.ok ? 200 : res.status,
+        );
       }
 
       if (rest === "/desktop/type" && method === "POST") {
@@ -547,7 +650,10 @@ export const layer = Layer.unwrap(
           enter: Boolean(body.enter),
           agentId: bot.id,
         });
-        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+        return jsonResponse(
+          res.data ?? { ok: res.ok, error: res.error },
+          res.ok ? 200 : res.status,
+        );
       }
 
       if (rest === "/desktop/key" && method === "POST") {
@@ -556,7 +662,10 @@ export const layer = Layer.unwrap(
           keys: typeof body.keys === "string" ? body.keys : "Return",
           agentId: bot.id,
         });
-        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+        return jsonResponse(
+          res.data ?? { ok: res.ok, error: res.error },
+          res.ok ? 200 : res.status,
+        );
       }
 
       if (rest === "/desktop/window" && method === "POST") {
@@ -565,7 +674,10 @@ export const layer = Layer.unwrap(
           action: typeof body.action === "string" ? body.action : "maximize",
           agentId: bot.id,
         });
-        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+        return jsonResponse(
+          res.data ?? { ok: res.ok, error: res.error },
+          res.ok ? 200 : res.status,
+        );
       }
 
       if (rest === "/desktop/need-human" && method === "POST") {
@@ -574,18 +686,27 @@ export const layer = Layer.unwrap(
           typeof body.reason === "string" ? body.reason : "Human control requested from BUA Bots";
         const res = yield* agui.needHuman(bot.desktop.sessionName, reason);
         if (res.ok) yield* store.update(botId, { status: "waiting" });
-        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+        return jsonResponse(
+          res.data ?? { ok: res.ok, error: res.error },
+          res.ok ? 200 : res.status,
+        );
       }
 
       if (rest === "/desktop/resume" && method === "POST") {
         const res = yield* agui.resumeHuman(bot.desktop.sessionName);
         if (res.ok) yield* store.update(botId, { status: "idle" });
-        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+        return jsonResponse(
+          res.data ?? { ok: res.ok, error: res.error },
+          res.ok ? 200 : res.status,
+        );
       }
 
       if (rest === "/desktop/sync-back" && method === "POST") {
         const res = yield* agui.syncBack(bot.desktop.sessionName);
-        return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+        return jsonResponse(
+          res.data ?? { ok: res.ok, error: res.error },
+          res.ok ? 200 : res.status,
+        );
       }
 
       if (rest === "/desktop/screenshot" && method === "GET") {
