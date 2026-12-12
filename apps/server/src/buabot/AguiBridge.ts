@@ -201,6 +201,7 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
     method: "GET" | "POST" | "DELETE",
     path: string,
     body?: Record<string, unknown>,
+    timeoutSeconds = 25,
   ): Effect.fn.Return<AguiJsonResult<T>> {
     const url = `${baseUrl}${path}`;
     const baseReq =
@@ -216,7 +217,7 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
         : baseReq;
 
     const maybeRes = yield* client.execute(req).pipe(
-      Effect.timeoutOption(Duration.seconds(25)),
+      Effect.timeoutOption(Duration.seconds(timeoutSeconds)),
       Effect.orElseSucceed(() => Option.none()),
     );
     if (Option.isNone(maybeRes)) {
@@ -366,11 +367,16 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
       }),
 
     execInGui: (name, input) =>
-      requestJson<Record<string, unknown>>("POST", `/api/guis/${encodeURIComponent(name)}/exec`, {
-        command: input.command,
-        timeout: input.timeout ?? 20,
-        ...(input.agentId ? { agent_id: input.agentId } : {}),
-      }),
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/guis/${encodeURIComponent(name)}/exec`,
+        {
+          command: input.command,
+          timeout: input.timeout ?? 20,
+          ...(input.agentId ? { agent_id: input.agentId } : {}),
+        },
+        (input.timeout ?? 20) + 5,
+      ),
 
     clickInGui: (name, input) =>
       requestJson<Record<string, unknown>>("POST", `/api/guis/${encodeURIComponent(name)}/click`, {
