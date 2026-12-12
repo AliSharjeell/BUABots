@@ -5,7 +5,12 @@ import { apiJson, type BotRecord } from "./types";
 import { MiniDesktopPreview } from "./MiniDesktopPreview";
 
 type LinkState = { personal?: boolean; phone?: string; challenge?: string };
-type Recording = { recording?: boolean; count?: number; example?: string; frames?: string[] };
+type Recording = {
+  recording?: boolean;
+  count?: number;
+  example?: string;
+  frames?: { at: number; image: string }[];
+};
 async function request(
   id: string,
   action: string,
@@ -302,10 +307,10 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
                       <summary>{gt("Review actions and timing")}</summary>
                       <pre className="whitespace-pre-wrap break-words">{record.example}</pre>
                       {record.frames?.map((frame, index) =>
-                        frame.startsWith("data:image/jpeg;base64,") ? (
+                        frame.image.startsWith("data:image/jpeg;base64,") ? (
                           <img
-                            key={index}
-                            src={frame}
+                            key={frame.at}
+                            src={frame.image}
                             className="my-2 w-full"
                             alt={gt("Preview") + " " + (index + 1)}
                           />
