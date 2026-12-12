@@ -1,13 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Glass } from "glisse";
 import { T, useGT } from "gt-react";
-import {
-  BotIcon,
-  Columns2Icon,
-  MessageSquareIcon,
-  MonitorIcon,
-  PlusIcon,
-} from "lucide-react";
+import { BotIcon, Columns2Icon, MessageSquareIcon, MonitorIcon, PlusIcon } from "lucide-react";
 
 import { isElectron } from "../env";
 import { cn, isMacPlatform } from "../lib/utils";
@@ -15,7 +9,7 @@ import { SidebarInset, SidebarTrigger } from "../components/ui/sidebar";
 import { BotAvatarCanvas } from "./BotAvatarCanvas";
 import { BotT3ChatPane } from "./BotT3ChatPane";
 import { useBotStore } from "./botStore";
-import { MiniDesktopPreview } from "./MiniDesktopPreview";
+import { BotComputer } from "./Connections";
 
 const DESKTOP_WIDTH_STORAGE_KEY = "buabot:split-desktop-width-pct";
 const DEFAULT_DESKTOP_WIDTH_PCT = 52;
@@ -134,7 +128,12 @@ export function BotWorkspaceView() {
               <T>Create your first bot to start chatting and using its personal mini-desktop.</T>
             </p>
           </div>
-          <Glass variant="regular" interactive className="rounded-full" style={{ borderRadius: 999 }}>
+          <Glass
+            variant="regular"
+            interactive
+            className="rounded-full"
+            style={{ borderRadius: 999 }}
+          >
             <button
               type="button"
               onClick={() => openCreator(null)}
@@ -246,11 +245,7 @@ export function BotWorkspaceView() {
             className="flex min-h-0 min-w-0 flex-1 flex-col"
             style={layout === "split" ? { minWidth: 280 } : undefined}
           >
-            <BotT3ChatPane
-              key={activeBot.id}
-              bot={activeBot}
-              onWorkingChange={setAgentWorking}
-            />
+            <BotT3ChatPane key={activeBot.id} bot={activeBot} onWorkingChange={setAgentWorking} />
           </div>
         ) : null}
 
@@ -299,12 +294,10 @@ export function BotWorkspaceView() {
           <div
             className="min-h-0 min-w-0 shrink-0"
             style={
-              layout === "split"
-                ? { width: `${desktopWidthPct}%`, minWidth: 260 }
-                : { flex: 1 }
+              layout === "split" ? { width: `${desktopWidthPct}%`, minWidth: 260 } : { flex: 1 }
             }
           >
-            <MiniDesktopPreview key={activeBot.id} bot={activeBot} isResizing={isResizing} />
+            <BotComputer key={activeBot.id} bot={activeBot} isResizing={isResizing} />
           </div>
         ) : null}
       </div>
