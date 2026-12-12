@@ -212,7 +212,7 @@ function buildBotAgentsMarkdown(bot: BotRecord): string {
     "## Realtime Visual Computer-Use Loop (Powered by trycua/cua)",
     "Operate your mini-desktop like a real person using a computer interactively, NOT blind fire-and-forget commands.",
     "Prefer **grounded element/DOM refs** over raw pixel coordinates whenever available:",
-    "1. **Tier 1 (Web Pages in Chrome)**: Run `agui browser-state " +
+    "1. **Mini-desktop fallback only**: When OpenBUA is unavailable in the mini-desktop, run `agui browser-state " +
       session +
       "` (powered by trycua `semantic_v2`) to get typed interactive refs (`p1:0`, `p1:14`, ...), then drive the page with `agui browser-click`, `agui browser-type`, and `agui browser-nav` without guessing pixel coordinates.",
     "2. **Tier 2 (Native Linux Apps)**: `agui open`, `agui click`, `agui set-value`, `agui type`, `agui key`, and `agui state` automatically return the focused `window:` geometry and live `--- screen ui ---` AT-SPI tree with `<snapshot_id>:<row>` element tokens (e.g. `s00000001:14`). Click buttons via `agui click " +
@@ -234,13 +234,15 @@ function buildBotAgentsMarkdown(bot: BotRecord): string {
     `- Local daemon API: \`http://127.0.0.1:7800\``,
     "",
     "```bash",
+    `# Set AGUI_AGENT_ID=${bot.id} for every agui command so it uses your own desktop lease.`,
+    `export AGUI_AGENT_ID=${bot.id}`,
     `# Boot your mini-desktop if not already running with your agent identity`,
     `agui spawn ${session} --agent ${bot.id} --width ${bot.desktop.width} --height ${bot.desktop.height}`,
     "",
     `# If your own session ever reports a stale lease, release it immediately:`,
     `agui release ${session} --agent ${bot.id}`,
     "",
-    `# Tier 1: Grounded Chrome web automation (semantic_v2 DOM refs)`,
+    `# Mini-desktop fallback only. Never switch away from a paired personal browser automatically.`,
     `agui open ${session} --url "https://example.com"`,
     `agui browser-state ${session}`,
     `agui browser-state ${session} --query "search"`,
