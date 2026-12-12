@@ -5,7 +5,7 @@ import { apiJson, type BotRecord } from "./types";
 import { MiniDesktopPreview } from "./MiniDesktopPreview";
 
 type LinkState = { personal?: boolean; phone?: string; challenge?: string };
-type Recording = { recording?: boolean; count?: number; example?: string };
+type Recording = { recording?: boolean; count?: number; example?: string; frames?: string[] };
 async function request(
   id: string,
   action: string,
@@ -13,12 +13,18 @@ async function request(
   signal?: AbortSignal,
 ) {
   const data = await apiJson<
-    LinkState & { code?: string; answer?: string; value?: Recording & { frame?: string } }
+    LinkState & {
+      error?: string;
+      code?: string;
+      answer?: string;
+      value?: Recording & { frame?: string };
+    }
   >("/bots/" + encodeURIComponent(id) + "/connections", {
     method: "POST",
     body: JSON.stringify({ action, ...params }),
     signal: signal ?? null,
   });
+  if (data.error) throw new Error(data.error);
   return data;
 }
 
@@ -295,6 +301,16 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
                     <details>
                       <summary>{gt("Review actions and timing")}</summary>
                       <pre className="whitespace-pre-wrap break-words">{record.example}</pre>
+                      {record.frames?.map((frame, index) =>
+                        frame.startsWith("data:image/jpeg;base64,") ? (
+                          <img
+                            key={index}
+                            src={frame}
+                            className="my-2 w-full"
+                            alt={gt("Preview") + " " + (index + 1)}
+                          />
+                        ) : null,
+                      )}
                     </details>
                   )}
                 </>

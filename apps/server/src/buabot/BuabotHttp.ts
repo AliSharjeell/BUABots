@@ -414,7 +414,12 @@ export const layer = Layer.unwrap(
               op: "workflow",
               args: {
                 name,
-                params: { goal: body.goal, reason: body.reason, excerpts: body.excerpts === true },
+                params: {
+                  goal: body.goal,
+                  reason: body.reason,
+                  excerpts: body.excerpts === true,
+                  includeFrames: name === "read" || name === "stop" || name === "cancel",
+                },
               },
             }),
           );
