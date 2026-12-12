@@ -22,6 +22,7 @@ it("pairs a personal window, switches back and records an example for this bot",
         value: {
           recording: name === "start",
           example: name === "stop" ? "Example text" : undefined,
+          frames: name === "stop" ? [{ at: 1200, image: "data:image/jpeg;base64,YQ==" }] : [],
         },
       };
     return { personal };
@@ -69,4 +70,11 @@ it("pairs a personal window, switches back and records an example for this bot",
   await click("Record workflow");
   await click("Stop and save");
   await expect.element(screen.getByRole("button", { name: "Run with this bot" })).toBeVisible();
+  await screen.getByText("Review actions and timing").click();
+  await expect
+    .element(screen.getByRole("img", { name: "Preview 1" }))
+    .toHaveAttribute("src", "data:image/jpeg;base64,YQ==");
+  mock.request.mockResolvedValueOnce({ error: "Window disconnected" });
+  await click("Run with this bot");
+  await expect.element(screen.getByRole("alert")).toHaveTextContent("Window disconnected");
 });
