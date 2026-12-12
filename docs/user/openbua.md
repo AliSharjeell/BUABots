@@ -15,7 +15,9 @@ The new window uses your current Chrome profile. Your accounts stay signed in wi
 
 Set up agent-gui-terminal with the launcher from this checkout. In the OpenBUA checkout, build the extension as above. Then run `bash scripts/install-desktop.sh` on the Linux x64 host, or `wsl -d Ubuntu -- bash scripts/install-desktop.sh` in PowerShell for Ubuntu in WSL. The installer needs Node 18+, curl, Python 3 and the libraries Chrome uses on Linux.
 
-Restart an older daemon when your sessions are idle. Start a new Chrome mini-desktop and look for the pinned OpenBUA tab. The regular browser remains available without the bundle. If the daemon is unreachable, check `pnpm run agui:health` first. Personal Chrome pairing works independently of that daemon.
+After updating an older desktop service, restart it when your sessions are idle. Start the bot's Chrome desktop and look for the pinned OpenBUA tab. Each bot reuses its own Chrome profile between starts. First-time sign-in happens inside that bot's browser.
+
+If the desktop is visible but Workflows cannot connect, check the pinned tab. A running desktop may have launched regular Chrome without OpenBUA. Save your work before restarting the desktop. If the service itself is unreachable, check `pnpm run agui:health`. Personal Chrome pairing works independently of that service.
 
 From the bot's workspace, `node openbua.mjs start` and `node openbua.mjs stop` control its mini-desktop. Use `node openbua.mjs catalog` to see browser tools, `node openbua.mjs list_browser_tabs` to check the connection, or `node openbua.mjs --mcp` for a stdio MCP client.
 
