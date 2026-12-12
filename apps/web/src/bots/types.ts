@@ -1,3 +1,4 @@
+import { readDesktopPrimaryBearerToken } from "../environments/primary/desktopAuth";
 import type { AvatarDefinition } from "open-bot-avatar";
 
 export type BotAvatarMaterial = "flat" | "fluffy" | "glass";
@@ -113,10 +114,14 @@ export function buabotApiUrl(path: string): string {
   return `${resolveApiBase()}/api/buabot${path}`;
 }
 
-async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
+export async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = await readDesktopPrimaryBearerToken();
   const response = await fetch(buabotApiUrl(path), {
+    redirect: "error",
+    credentials: token ? "omit" : "include",
     ...init,
     headers: {
+      ...(token ? { authorization: "Bearer " + token } : {}),
       ...(init?.body ? { "content-type": "application/json" } : {}),
       ...(init?.headers instanceof Headers
         ? Object.fromEntries(init.headers.entries())
@@ -197,13 +202,14 @@ export const buabotApi = {
     }>(`/bots/${encodeURIComponent(id)}/desktop`),
 
   startDesktop: (id: string, options?: { readonly url?: string; readonly lite?: boolean }) =>
-    apiJson<{ readonly ok: boolean; readonly desktop: LiveDesktopSession | null; readonly warning?: string | null }>(
-      `/bots/${encodeURIComponent(id)}/desktop/start`,
-      {
-        method: "POST",
-        body: JSON.stringify(options ?? {}),
-      },
-    ),
+    apiJson<{
+      readonly ok: boolean;
+      readonly desktop: LiveDesktopSession | null;
+      readonly warning?: string | null;
+    }>(`/bots/${encodeURIComponent(id)}/desktop/start`, {
+      method: "POST",
+      body: JSON.stringify(options ?? {}),
+    }),
 
   stopDesktop: (id: string) =>
     apiJson<{ readonly ok: boolean }>(`/bots/${encodeURIComponent(id)}/desktop/stop`, {

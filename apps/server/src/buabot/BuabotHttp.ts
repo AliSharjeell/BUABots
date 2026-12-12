@@ -266,6 +266,14 @@ export const layer = Layer.unwrap(
         ? url.pathname.slice(BUABOT_ROUTE_PREFIX.length) || "/"
         : "/";
 
+      const agentCall = method === "POST" && /^\/bots\/[^/]+\/browser\/agent$/.test(subPath);
+      if (method !== "GET" && !agentCall) {
+        const session = yield* auth
+          .authenticateHttpRequest(request)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (!session?.scopes.includes(AuthAccessWriteScope))
+          return jsonResponse({ error: "Administrator sign-in required" }, 403);
+      }
       if (method === "GET" && subPath === "/agui/health") {
         return jsonResponse(yield* agui.health());
       }
@@ -362,11 +370,6 @@ export const layer = Layer.unwrap(
         return jsonResponse(yield* connections.call(bot, agui, call));
       }
       if (rest === "/connections" && method === "POST") {
-        const session = yield* auth
-          .authenticateHttpRequest(request)
-          .pipe(Effect.orElseSucceed(() => null));
-        if (!session?.scopes.includes(AuthAccessWriteScope))
-          return jsonResponse({ error: "Administrator sign-in required" }, 403);
         const body = yield* readJsonBody(request);
         const action = body.action;
         if (action === "pair") return jsonResponse({ code: yield* connections.pair(botId) });

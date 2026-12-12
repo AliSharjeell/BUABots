@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useGT } from "gt-react";
 import { GlobeIcon, Settings2Icon, RadioIcon } from "lucide-react";
-import { buabotApiUrl, type BotRecord } from "./types";
+import { apiJson, type BotRecord } from "./types";
 import { MiniDesktopPreview } from "./MiniDesktopPreview";
 
 type LinkState = { personal?: boolean; phone?: string; challenge?: string };
@@ -12,20 +12,13 @@ async function request(
   params: Record<string, unknown> = {},
   signal?: AbortSignal,
 ) {
-  const response = await fetch(buabotApiUrl("/bots/" + encodeURIComponent(id) + "/connections"), {
+  const data = await apiJson<
+    LinkState & { code?: string; answer?: string; value?: Recording & { frame?: string } }
+  >("/bots/" + encodeURIComponent(id) + "/connections", {
     method: "POST",
-    credentials: "include",
-    headers: { "content-type": "application/json" },
     body: JSON.stringify({ action, ...params }),
     signal: signal ?? null,
   });
-  const data = (await response.json()) as LinkState & {
-    error?: string;
-    code?: string;
-    answer?: string;
-    value?: Recording & { frame?: string };
-  };
-  if (!response.ok || data.error) throw new Error(data.error || "Connection unavailable");
   return data;
 }
 
@@ -172,9 +165,12 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
                 <input
                   className={input}
                   readOnly
+                  type="password"
+                  autoComplete="off"
                   aria-label={gt("Pairing code")}
                   value={code}
                   onFocus={(e) => e.target.select()}
+                  onClick={(e) => e.currentTarget.select()}
                 />
               )}
               <div className="flex gap-2">
