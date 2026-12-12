@@ -1,4 +1,5 @@
-import * as NodeCrypto from "node:crypto";
+import { HttpClient, HttpClientRequest } from "effect/http";
+import { parseJsonOrNull, stringifyJson } from "./jsonCodec.ts";
 import { CommandId, MessageId, ThreadId } from "@t3tools/contracts";
 import { subagentResultForRun } from "@t3tools/provider-core/server/subagentProjection";
 import * as Effect from "effect/Effect";
@@ -15,18 +16,17 @@ type Reply = { value?: unknown; error?: string };
 export const makeConnections = Effect.fn("BrowserConnections.make")(function* () {
   const threads = yield* ThreadManagementService;
   const scope = yield* Scope.Scope;
+  const client = yield* HttpClient.HttpClient;
+  const run = Effect.runPromiseWith(yield* Effect.context<never>());
   const windows = new Map<string, { port: number; token: string; close: () => Promise<void> }>();
-  const phones = new Map<
-    string,
-    { controller: AbortController; key: string; status: string; code: string }
-  >();
+  const phones = new Map<string, { stop: () => void; key: string; status: string; code: string }>();
   const disconnect = async (id: string) => {
     const browser = windows.get(id);
     windows.delete(id);
     await browser?.close();
   };
   const unlink = (id: string) => {
-    phones.get(id)?.controller.abort();
+    phones.get(id)?.stop();
     phones.delete(id);
   };
   yield* Scope.addFinalizer(
@@ -48,8 +48,12 @@ export const makeConnections = Effect.fn("BrowserConnections.make")(function* ()
     const sent = yield* threads.sendToThread({
       threadId,
       projectId,
-      commandId: CommandId.make(NodeCrypto.randomUUID()),
-      messageId: MessageId.make(NodeCrypto.randomUUID()),
+      commandId: CommandId.make(
+        Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex"),
+      ),
+      messageId: MessageId.make(
+        Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex"),
+      ),
       mode: "queue",
       text,
       attachments: [],
@@ -81,14 +85,15 @@ export const makeConnections = Effect.fn("BrowserConnections.make")(function* ()
       return false;
     unlink(bot.id);
     const phone = {
-      controller: new AbortController(),
+      stop: (): void => {},
       key,
       status: "Connecting",
-      code: NodeCrypto.randomBytes(5).toString("hex"),
+      code: Buffer.from(crypto.getRandomValues(new Uint8Array(16)))
+        .toString("hex")
+        .slice(0, 8),
     };
     phones.set(bot.id, phone);
-    const signal = phone.controller.signal;
-    const task = Effect.promise(async () => {
+    const task = Effect.promise(async (signal) => {
       try {
         await listenWhatsApp({
           key,
@@ -97,14 +102,16 @@ export const makeConnections = Effect.fn("BrowserConnections.make")(function* ()
           status: (s) => {
             phone.status = s;
           },
-          answer: (text) => Effect.runPromise(ask(bot, text), { signal }),
+          answer: (text) => run(ask(bot, text), { signal }),
+          delay: (ms) => run(Effect.sleep(ms), { signal }),
         });
       } catch {
         phone.status = "Disconnected. Check the key and agent chat.";
         phone.key = "";
       }
     });
-    yield* Effect.forkIn(task, scope);
+    const fiber = yield* Effect.forkIn(task, scope);
+    phone.stop = () => fiber.interruptUnsafe();
     return true;
   });
 
@@ -124,7 +131,7 @@ export const makeConnections = Effect.fn("BrowserConnections.make")(function* ()
     },
     pair: Effect.fn("BrowserConnections.pair")(function* (id: string) {
       yield* Effect.promise(() => disconnect(id));
-      const token = NodeCrypto.randomBytes(32).toString("hex");
+      const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex");
       const relay = createRelay({ token });
       const port = yield* Effect.promise(relay.listen);
       windows.set(id, { port, token, close: relay.close });
@@ -137,31 +144,27 @@ export const makeConnections = Effect.fn("BrowserConnections.make")(function* ()
     ) {
       const personal = windows.get(bot.id);
       if (personal) {
-        return yield* Effect.tryPromise({
-          try: async (signal) => {
-            const res = await fetch("http://127.0.0.1:" + personal.port + "/command", {
-              method: "POST",
-              signal,
-              redirect: "error",
-              headers: { authorization: "Bearer " + personal.token },
-              body: JSON.stringify(call),
-            });
-            return (await res.json()) as Reply;
-          },
-          catch: () => new Error("Browser disconnected"),
-        }).pipe(Effect.orElseSucceed((): Reply => ({ error: "Reconnect Chrome." })));
+        const body = yield* stringifyJson(call);
+        const req = HttpClientRequest.post("http://127.0.0.1:" + personal.port + "/command").pipe(
+          HttpClientRequest.setHeader("authorization", "Bearer " + personal.token),
+          HttpClientRequest.bodyText(body, "application/json"),
+        );
+        const value = yield* client.execute(req).pipe(
+          Effect.flatMap((res) => res.json),
+          Effect.orElseSucceed(() => null),
+        );
+        return (value as Reply | null) ?? { error: "Reconnect Chrome." };
       }
       const session = bot.desktop.sessionName;
       if (!/^buabot-[a-z0-9-]+$/.test(session)) return { error: "Invalid desktop" } as Reply;
-      const encoded = Buffer.from(JSON.stringify(call)).toString("base64url");
+      const encoded = Buffer.from(yield* stringifyJson(call)).toString("base64url");
       const res = yield* agui.execInGui(session, {
         command: "node ~/.agent-gui-terminal/openbua/desktop.mjs " + session + " call " + encoded,
         timeout: 50,
       });
       const stdout = res.data?.stdout;
-      try {
-        if (typeof stdout === "string" && stdout.trim()) return JSON.parse(stdout) as Reply;
-      } catch {}
+      const value = typeof stdout === "string" ? yield* parseJsonOrNull(stdout) : null;
+      if (value) return value as Reply;
       return {
         error: "Start your mini-desktop with OpenBUA installed or connect Chrome.",
       } as Reply;

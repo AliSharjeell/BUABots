@@ -18,22 +18,11 @@ export async function listenWhatsApp(options: {
   answer: (question: string) => Promise<string>;
   sent?: (id: string) => void;
   request?: typeof fetch;
-  delay?: (ms: number) => Promise<void>;
+  delay: (ms: number) => Promise<void>;
 }) {
   const { key, code, signal, status, answer, request = fetch } = options;
   if (!key.trim() || code.length < 8) throw new Error("Missing key or pairing challenge");
-  const delay =
-    options.delay ??
-    ((ms: number) =>
-      new Promise<void>((resolve) => {
-        const finish = () => {
-          clearTimeout(timer);
-          signal.removeEventListener("abort", finish);
-          resolve();
-        };
-        const timer = setTimeout(finish, ms);
-        signal.addEventListener("abort", finish, { once: true });
-      }));
+  const delay = options.delay;
   const base = "https://api.whatsapp.com/agent/v1/";
   const headers = { Authorization: "Bearer " + key, "Content-Type": "application/json" };
   let owner = "";
@@ -41,7 +30,7 @@ export async function listenWhatsApp(options: {
   let failures = 0;
   const seen = new Set<string>();
   while (!signal.aborted) {
-    const start = Date.now();
+    const start = performance.now();
     const url = new URL("updates?timeout=20&limit=1", base);
     if (offset !== undefined) url.searchParams.set("offset", String(offset));
     const response = await request(url, {
@@ -62,7 +51,7 @@ export async function listenWhatsApp(options: {
           : "Check WhatsApp key (" + response.status + ")",
       );
     failures = 0;
-    const data: Update = await response.json();
+    const data = (await response.json()) as Update;
     if (!Number.isSafeInteger(data.next_offset) || data.next_offset < (offset ?? 0))
       throw new Error("Invalid updates cursor");
     offset = data.next_offset;
@@ -109,6 +98,6 @@ export async function listenWhatsApp(options: {
       }
     if (signal.aborted) return;
     status(owner ? "Connected" : "Waiting for code");
-    await delay(Math.max(0, 4200 - (Date.now() - start)));
+    await delay(Math.max(0, 4200 - (performance.now() - start)));
   }
 }
