@@ -15,8 +15,58 @@ export interface BotAvatarConfig {
   readonly mood: BotAvatarMood;
 }
 
+export type BotDesktopOs = "linux" | "macos-wsm" | "macos-native" | "windows-wacos";
+
+export interface BotMobileDeviceTarget {
+  readonly id: string;
+  readonly platform: "android" | "ios";
+  readonly kind: "emulator" | "simulator" | "physical";
+  readonly name: string;
+  readonly serial?: string;
+  readonly udid?: string;
+  readonly avdName?: string;
+  readonly harness?: string;
+}
+
+export interface DesktopPlatformInfo {
+  readonly id: BotDesktopOs;
+  readonly label: string;
+  readonly description: string;
+  readonly installed: boolean;
+  readonly available: boolean;
+  readonly running: boolean;
+  readonly capabilities: ReadonlyArray<string>;
+  readonly download_url?: string;
+  readonly setup_hint?: string;
+  readonly ssh_host?: string | null;
+  readonly ssh_port?: number | null;
+  readonly ssh_user?: string | null;
+}
+
+export interface MobileDeviceInfo {
+  readonly id: string;
+  readonly platform: "android" | "ios";
+  readonly kind: "emulator" | "simulator" | "physical";
+  readonly name: string;
+  readonly state: string;
+  readonly online: boolean;
+  readonly serial?: string | null;
+  readonly udid?: string | null;
+  readonly avd_name?: string | null;
+  readonly runtime?: string | null;
+  readonly transport?: string | null;
+  readonly harness?: string | null;
+  readonly session?: string | null;
+}
+
 export interface BotDesktopConfig {
   readonly sessionName: string;
+  readonly osPlatform?: BotDesktopOs;
+  readonly sshHost?: string;
+  readonly sshPort?: number;
+  readonly sshUser?: string;
+  readonly sshKey?: string;
+  readonly deviceTarget?: BotMobileDeviceTarget | null;
   readonly defaultUrl: string;
   readonly width: number;
   readonly height: number;
@@ -37,6 +87,8 @@ export interface BotMessage {
 
 export interface LiveDesktopSession {
   readonly name: string;
+  readonly os_platform?: BotDesktopOs;
+  readonly capabilities?: ReadonlyArray<string>;
   readonly display?: string;
   readonly display_num?: number;
   readonly width?: number;
@@ -252,4 +304,65 @@ export const buabotApi = {
     apiJson<Record<string, unknown>>(`/bots/${encodeURIComponent(id)}/desktop/sync-back`, {
       method: "POST",
     }),
+
+  listPlatforms: () =>
+    apiJson<{ readonly platforms: ReadonlyArray<DesktopPlatformInfo> }>("/platforms"),
+
+  listDevices: (sessionName?: string) =>
+    apiJson<{
+      readonly ok: boolean;
+      readonly devices: ReadonlyArray<MobileDeviceInfo>;
+      readonly android?: {
+        readonly sdk?: {
+          readonly ready?: boolean;
+          readonly can_create_avd?: boolean;
+          readonly sdk_root?: string | null;
+        };
+      };
+      readonly ios_usb?: {
+        readonly installed?: boolean;
+        readonly tool?: string | null;
+        readonly install_hint?: string;
+      };
+      readonly ios?: { readonly error?: string | null };
+      readonly harnesses?: {
+        readonly recommended_android?: string;
+        readonly recommended_ios?: string;
+      };
+    }>(sessionName ? `/devices?session=${encodeURIComponent(sessionName)}` : "/devices"),
+
+  createLightweightAndroidAvd: (input?: { readonly name?: string; readonly ramMb?: number }) =>
+    apiJson<{
+      readonly ok: boolean;
+      readonly avd_name?: string;
+      readonly ram_mb?: number;
+      readonly resolution?: string;
+    }>("/devices/android/create-lightweight", {
+      method: "POST",
+      body: JSON.stringify(input ?? {}),
+    }),
+
+  bootAndroidAvd: (avdName: string, ramMb = 1536) =>
+    apiJson<{ readonly ok: boolean; readonly pid?: number }>("/devices/android/boot", {
+      method: "POST",
+      body: JSON.stringify({ avdName, ramMb }),
+    }),
+
+  stopAndroidDevice: (serial: string) =>
+    apiJson<{ readonly ok: boolean }>(
+      `/devices/android/${encodeURIComponent(serial)}/stop`,
+      { method: "POST" },
+    ),
+
+  androidKey: (serial: string, key: string) =>
+    apiJson<{ readonly ok: boolean }>(
+      `/devices/android/${encodeURIComponent(serial)}/key`,
+      { method: "POST", body: JSON.stringify({ key }) },
+    ),
+
+  bootSimulator: (botId: string, device: string) =>
+    apiJson<{ readonly ok: boolean; readonly udid?: string }>(
+      `/bots/${encodeURIComponent(botId)}/desktop/simulators/boot`,
+      { method: "POST", body: JSON.stringify({ device }) },
+    ),
 };
