@@ -75,6 +75,8 @@ describe("BuabotStore", () => {
       expect(agentsGuide).toContain("Realtime Visual Computer-Use Loop");
       expect(agentsGuide).toContain("node openbua.mjs find Connect");
       expect(agentsGuide).toContain("node openbua.mjs run");
+      expect(agentsGuide).toContain("node openbua.mjs newtab");
+      expect(agentsGuide).toContain("node openbua.mjs switch TAB_ID");
       expect(agentsGuide).toContain("NEVER stop after a small batch");
       expect(agentsGuide).toContain("--- screen ui ---");
       expect(agentsGuide).toContain(`agui browser-state ${created.desktop.sessionName}`);
