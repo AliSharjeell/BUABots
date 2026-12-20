@@ -19,6 +19,8 @@ describe("workspace browser", () => {
       calls.push(command);
       if (req.headers["x-bot-access"] !== "fixture")
         return res.end(JSON.stringify({ error: "Missing key" }));
+      if (command.name === "recall")
+        return res.end(JSON.stringify({ value: { id: "m1", text: "Exact original — note" } }));
       if (command.name === "snapshot")
         return res.end(JSON.stringify({ value: { frame: "data:image/jpeg;base64,/9j/2Q==" } }));
       if (command.name === "click_element")
@@ -156,6 +158,15 @@ describe("workspace browser", () => {
       const closedById = await run("close", "42");
       expect(closedById.stdout).toContain("Verified");
       expect(calls[11]).toEqual({ name: "close_tab", params: { tabId: 42 }, observe: true });
+      await run("memory", "log", "Maya — uncertain, check live status");
+      await run("memory", "log", "Other — verified");
+      const checkpoint = await run("memory", "read", "maya");
+      expect(checkpoint.stdout).toContain("Maya — uncertain");
+      expect(checkpoint.stdout).not.toContain("Other — verified");
+      expect((await run("memory", "get", "m1")).stdout).toContain("Exact original — note");
+      expect(calls[12]?.params).toEqual({ id: "m1", offset: 0 });
+      await run("memory", "clear");
+      expect((await run("memory", "read")).stdout).not.toContain("Maya");
     } finally {
       server.close();
       await NodeFSP.rm(dir, { recursive: true, force: true });
