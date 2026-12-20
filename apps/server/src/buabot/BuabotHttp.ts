@@ -284,6 +284,13 @@ export const layer = Layer.unwrap(
           res.ok ? 200 : res.status,
         );
       }
+      if (method === "POST" && subPath === "/platforms/wsm/launch-manager") {
+        const res = yield* agui.launchWsmManager();
+        return jsonResponse(
+          res.data ?? { ok: res.ok, error: res.error },
+          res.ok ? 200 : res.status,
+        );
+      }
       if (method === "GET" && subPath === "/devices") {
         const sessionParam = url.searchParams.get("session")?.trim() || undefined;
         const res = yield* agui.listDevices(sessionParam);

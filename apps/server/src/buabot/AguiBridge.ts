@@ -78,6 +78,7 @@ export interface AguiBridgeHandle {
   readonly listPlatforms: () => Effect.Effect<
     AguiJsonResult<{ readonly platforms: ReadonlyArray<Record<string, unknown>> }>
   >;
+  readonly launchWsmManager: () => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
   readonly listDevices: (
     sessionName?: string,
   ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
@@ -565,6 +566,15 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
       return yield* requestJson<{ readonly platforms: ReadonlyArray<Record<string, unknown>> }>(
         "GET",
         "/api/platforms",
+      );
+    }),
+
+    launchWsmManager: Effect.fn("AguiBridge.launchWsmManager")(function* () {
+      yield* ensureDaemon();
+      return yield* requestJson<Record<string, unknown>>(
+        "POST",
+        "/api/platforms/wsm/launch-manager",
+        {},
       );
     }),
 
