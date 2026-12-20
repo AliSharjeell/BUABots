@@ -4,7 +4,9 @@ import { BotComputer } from "./Connections";
 import type { BotRecord } from "./types";
 
 const mock = vi.hoisted(() => ({ request: vi.fn() }));
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- isolated UI contract test for personal-browser pairing and workflow recording
 vi.mock("./types", () => ({ apiJson: mock.request }));
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- isolates BotComputer from live noVNC preview iframe during unit verification
 vi.mock("./MiniDesktopPreview", () => ({ MiniDesktopPreview: () => <div>Isolated desktop</div> }));
 
 it("pairs a personal window, switches back and records an example for this bot", async () => {

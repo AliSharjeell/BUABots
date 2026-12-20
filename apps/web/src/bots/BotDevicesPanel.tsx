@@ -88,18 +88,14 @@ export function BotDevicesPanel({ bot }: { readonly bot: BotRecord }) {
   const handleDownloadLiteAndroid = async () => {
     setCreatingAvd(true);
     setError(null);
-    setStatusNote(gt("Downloading lightweight Android x86_64 image (1.5 GB RAM profile)..."));
+    setStatusNote(gt`Downloading lightweight Android x86_64 image (1.5 GB RAM profile)...`);
     try {
       const res = await buabotApi.createLightweightAndroidAvd({
         name: "buabot_lite_android",
         ramMb: 1536,
       });
       setStatusNote(
-        gt("Created {name} ({resolution}, {ram} MiB RAM).", {
-          name: res.avd_name ?? "buabot_lite_android",
-          resolution: res.resolution ?? "720x1280",
-          ram: String(res.ram_mb ?? 1536),
-        }),
+        gt`Created ${res.avd_name ?? "buabot_lite_android"} (${res.resolution ?? "720x1280"}, ${String(res.ram_mb ?? 1536)} MiB RAM).`,
       );
       await scanDevices();
     } catch (err) {
@@ -116,10 +112,10 @@ export function BotDevicesPanel({ bot }: { readonly bot: BotRecord }) {
     try {
       if (device.platform === "android" && device.avd_name) {
         await buabotApi.bootAndroidAvd(device.avd_name, 1536);
-        setStatusNote(gt("Booting {name} in lightweight mode (1536 MiB RAM)...", { name: device.name }));
+        setStatusNote(gt`Booting ${device.name} in lightweight mode (1536 MiB RAM)...`);
       } else if (device.platform === "ios" && device.udid) {
         await buabotApi.bootSimulator(bot.id, device.udid);
-        setStatusNote(gt("Booted iOS Simulator {name}.", { name: device.name }));
+        setStatusNote(gt`Booted iOS Simulator ${device.name}.`);
       }
       window.setTimeout(() => void scanDevices(), 1800);
     } catch (err) {
@@ -163,8 +159,8 @@ export function BotDevicesPanel({ bot }: { readonly bot: BotRecord }) {
       await updateBot(bot.id, { desktop: { ...bot.desktop, deviceTarget: target } });
       setStatusNote(
         target
-          ? gt("Assigned {name} to {bot}.", { name: target.name, bot: bot.name })
-          : gt("Unbound mobile device from {bot}.", { bot: bot.name }),
+          ? gt`Assigned ${target.name} to ${bot.name}.`
+          : gt`Unbound mobile device from ${bot.name}.`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -180,7 +176,11 @@ export function BotDevicesPanel({ bot }: { readonly bot: BotRecord }) {
         `/devices/android/${encodeURIComponent(previewDevice.serial)}/screenshot?max_width=480&t=${frameTick}`,
       );
     }
-    if (previewDevice.platform === "ios" && previewDevice.kind === "physical" && previewDevice.udid) {
+    if (
+      previewDevice.platform === "ios" &&
+      previewDevice.kind === "physical" &&
+      previewDevice.udid
+    ) {
       return buabotApiUrl(
         `/devices/ios-usb/${encodeURIComponent(previewDevice.udid)}/screenshot?max_width=480&t=${frameTick}`,
       );
@@ -201,7 +201,7 @@ export function BotDevicesPanel({ bot }: { readonly bot: BotRecord }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <SmartphoneIcon className="size-3.5 text-muted-foreground" />
-          <strong>{gt("Android & iOS Devices")}</strong>
+          <strong>{gt`Android & iOS Devices`}</strong>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <button
@@ -211,7 +211,7 @@ export function BotDevicesPanel({ bot }: { readonly bot: BotRecord }) {
             className={btn}
           >
             <DownloadIcon className="size-3" />
-            {creatingAvd ? gt("Downloading...") : gt("Download Lightweight Android")}
+            {creatingAvd ? gt`Downloading...` : gt`Download Lightweight Android`}
           </button>
           <button
             type="button"
@@ -220,45 +220,34 @@ export function BotDevicesPanel({ bot }: { readonly bot: BotRecord }) {
             className={btn}
           >
             <RefreshCwIcon className="size-3" />
-            {loading ? gt("Scanning...") : gt("Scan")}
+            {loading ? gt`Scanning...` : gt`Scan`}
           </button>
         </div>
       </div>
 
       {harnesses ? (
         <p className="text-2xs text-muted-foreground">
-          {gt("Harness: Android ({android}) · iOS ({ios})", {
-            android: harnesses.recommended_android ?? "adb-uiautomator",
-            ios: harnesses.recommended_ios ?? "simctl-wsm",
-          })}
+          {gt`Harness: Android (${harnesses.recommended_android ?? "adb-uiautomator"}) · iOS (${harnesses.recommended_ios ?? "simctl-wsm"})`}
         </p>
       ) : null}
 
       {bound ? (
         <div className="flex items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/10 px-2.5 py-1.5 text-2xs">
-          <span>
-            {gt("Assigned to {bot}: {name} ({platform})", {
-              bot: bot.name,
-              name: bound.name,
-              platform: bound.platform,
-            })}
-          </span>
+          <span>{gt`Assigned to ${bot.name}: ${bound.name} (${bound.platform})`}</span>
           <button
             type="button"
             disabled={busyId !== null}
             onClick={() => void handleBindDevice(null)}
             className={btn}
           >
-            {gt("Unbind")}
+            {gt`Unbind`}
           </button>
         </div>
       ) : null}
 
       {devices.length === 0 ? (
         <p className="text-2xs text-muted-foreground">
-          {gt(
-            "No Android emulators, USB phones, or iOS Simulators found yet. Click Download Lightweight Android, plug in an iPhone/Android via USB, or boot a macOS (WSM) desktop for iOS Simulators.",
-          )}
+          {gt`No Android emulators, USB phones, or iOS Simulators found yet. Click Download Lightweight Android, plug in an iPhone/Android via USB, or boot a macOS (WSM) desktop for iOS Simulators.`}
         </p>
       ) : (
         <div className="space-y-1.5">
@@ -278,11 +267,11 @@ export function BotDevicesPanel({ bot }: { readonly bot: BotRecord }) {
                     <span className="rounded bg-muted px-1 py-0.5 font-mono text-3xs text-muted-foreground">
                       {d.platform === "ios"
                         ? d.kind === "physical"
-                          ? gt("iPhone USB")
-                          : gt("iOS Sim")
+                          ? gt`iPhone USB`
+                          : gt`iOS Sim`
                         : d.kind === "physical"
-                          ? gt("Android USB")
-                          : gt("Android AVD")}
+                          ? gt`Android USB`
+                          : gt`Android AVD`}
                     </span>
                   </div>
                   <div className="font-mono text-3xs text-muted-foreground">
@@ -300,18 +289,16 @@ export function BotDevicesPanel({ bot }: { readonly bot: BotRecord }) {
                       className={btn}
                     >
                       <PlayIcon className="size-3" />
-                      {gt("Boot")}
+                      {gt`Boot`}
                     </button>
                   ) : null}
                   {d.online ? (
                     <button
                       type="button"
-                      onClick={() =>
-                        setPreviewDevice((cur) => (cur?.id === d.id ? null : d))
-                      }
+                      onClick={() => setPreviewDevice((cur) => (cur?.id === d.id ? null : d))}
                       className={btn}
                     >
-                      {previewDevice?.id === d.id ? gt("Hide") : gt("Preview")}
+                      {previewDevice?.id === d.id ? gt`Hide` : gt`Preview`}
                     </button>
                   ) : null}
                   {d.online && d.platform === "android" && d.serial ? (
@@ -331,7 +318,7 @@ export function BotDevicesPanel({ bot }: { readonly bot: BotRecord }) {
                     className={btn}
                   >
                     {isBound ? <CheckIcon className="size-3 text-success" /> : null}
-                    {isBound ? gt("Assigned") : gt("Assign")}
+                    {isBound ? gt`Assigned` : gt`Assign`}
                   </button>
                 </div>
               </div>
@@ -351,28 +338,28 @@ export function BotDevicesPanel({ bot }: { readonly bot: BotRecord }) {
                   onClick={() => void buabotApi.androidKey(previewDevice.serial!, "back")}
                   className={btn}
                 >
-                  {gt("Back")}
+                  {gt`Back`}
                 </button>
                 <button
                   type="button"
                   onClick={() => void buabotApi.androidKey(previewDevice.serial!, "home")}
                   className={btn}
                 >
-                  {gt("Home")}
+                  {gt`Home`}
                 </button>
                 <button
                   type="button"
                   onClick={() => void buabotApi.androidKey(previewDevice.serial!, "recents")}
                   className={btn}
                 >
-                  {gt("Recents")}
+                  {gt`Recents`}
                 </button>
               </div>
             ) : null}
           </div>
           <img
             src={previewUrl}
-            alt={gt("Live preview of {name}", { name: previewDevice.name })}
+            alt={gt`Live preview of ${previewDevice.name}`}
             className="mx-auto max-h-64 rounded object-contain"
           />
         </div>

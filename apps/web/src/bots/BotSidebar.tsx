@@ -1,12 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
-import {
-  PencilIcon,
-  PlusIcon,
-  SearchIcon,
-  Trash2Icon,
-} from "lucide-react";
+import { PencilIcon, PlusIcon, SearchIcon, Trash2Icon } from "lucide-react";
 
 import { isElectron } from "../env";
 import { cn } from "../lib/utils";
@@ -70,7 +65,7 @@ export function BotSidebar() {
             type="text"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={gt("Search")}
+            placeholder={gt`Search`}
             className="w-full bg-transparent text-xs text-sidebar-foreground outline-none placeholder:text-sidebar-muted-foreground"
           />
         </div>
@@ -78,7 +73,7 @@ export function BotSidebar() {
         <button
           type="button"
           onClick={() => openCreator(null)}
-          aria-label={gt("New Bot")}
+          aria-label={gt`New Bot`}
           className="buabot-glass-card flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-sidebar-foreground transition-colors"
         >
           <PlusIcon className="size-4" />
@@ -146,7 +141,9 @@ export function BotSidebar() {
                         </span>
                       </div>
                       {bot.role ? (
-                        <p className="truncate text-2xs text-sidebar-muted-foreground">{bot.role}</p>
+                        <p className="truncate text-2xs text-sidebar-muted-foreground">
+                          {bot.role}
+                        </p>
                       ) : null}
                     </div>
 
@@ -156,7 +153,7 @@ export function BotSidebar() {
                     >
                       <button
                         type="button"
-                        aria-label={gt("Edit bot")}
+                        aria-label={gt`Edit bot`}
                         onClick={() => openCreator(bot.id)}
                         className="flex size-6 items-center justify-center rounded-md text-sidebar-muted-foreground hover:bg-white/10 hover:text-sidebar-foreground"
                       >
@@ -164,7 +161,7 @@ export function BotSidebar() {
                       </button>
                       <button
                         type="button"
-                        aria-label={gt("Delete bot")}
+                        aria-label={gt`Delete bot`}
                         onClick={() => void deleteBot(bot.id)}
                         className="flex size-6 items-center justify-center rounded-md text-sidebar-muted-foreground hover:bg-destructive/15 hover:text-destructive"
                       >
@@ -179,7 +176,7 @@ export function BotSidebar() {
         </div>
       </SidebarContent>
 
-      <SidebarChromeFooter />
+      <SidebarChromeFooter isElectron={isElectron} />
     </div>
   );
 }

@@ -2,12 +2,7 @@ import { RegistryContext } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
-import {
-  DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
-  ProjectId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
 import { RefreshCwIcon } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -139,7 +134,7 @@ export function BotT3ChatPane({
             { label: projectEnvironment.create.label, reportFailure: false },
           );
           if (createProjectResult._tag !== "Success") {
-            throw new Error(gt("Could not create bot workspace project."));
+            throw new Error(gt`Could not create bot workspace project.`);
           }
         }
 
@@ -148,8 +143,11 @@ export function BotT3ChatPane({
           currentServerConfigs.get(targetEnvironmentId)?.settings ?? DEFAULT_SERVER_SETTINGS;
         const currentProviders = readEnvironmentProviders(targetEnvironmentId) ?? [];
         const modelSelection =
-          resolveProjectDefaultProviderModelSelection(currentProviders, serverSettings, projectId) ??
-          NO_PROVIDER_MODEL_SELECTION;
+          resolveProjectDefaultProviderModelSelection(
+            currentProviders,
+            serverSettings,
+            projectId,
+          ) ?? NO_PROVIDER_MODEL_SELECTION;
 
         const threadId = newThreadId();
         const createThreadResult = await runAtomCommand(
@@ -171,7 +169,7 @@ export function BotT3ChatPane({
           { label: threadEnvironment.create.label, reportFailure: false },
         );
         if (createThreadResult._tag !== "Success") {
-          throw new Error(gt("Could not create bot agent thread."));
+          throw new Error(gt`Could not create bot agent thread.`);
         }
 
         const nextRef = scopeThreadRef(targetEnvironmentId, threadId);
@@ -222,7 +220,7 @@ export function BotT3ChatPane({
           threadId={activeThreadRef.threadId}
           routeKind="server"
           hideHeader
-          placeholderOverride={gt("Message {name}", { name: bot.name })}
+          placeholderOverride={gt`Message ${bot.name}`}
         />
       </div>
     );

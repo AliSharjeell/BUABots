@@ -349,16 +349,15 @@ export const buabotApi = {
     }),
 
   stopAndroidDevice: (serial: string) =>
-    apiJson<{ readonly ok: boolean }>(
-      `/devices/android/${encodeURIComponent(serial)}/stop`,
-      { method: "POST" },
-    ),
+    apiJson<{ readonly ok: boolean }>(`/devices/android/${encodeURIComponent(serial)}/stop`, {
+      method: "POST",
+    }),
 
   androidKey: (serial: string, key: string) =>
-    apiJson<{ readonly ok: boolean }>(
-      `/devices/android/${encodeURIComponent(serial)}/key`,
-      { method: "POST", body: JSON.stringify({ key }) },
-    ),
+    apiJson<{ readonly ok: boolean }>(`/devices/android/${encodeURIComponent(serial)}/key`, {
+      method: "POST",
+      body: JSON.stringify({ key }),
+    }),
 
   bootSimulator: (botId: string, device: string) =>
     apiJson<{ readonly ok: boolean; readonly udid?: string }>(

@@ -113,7 +113,7 @@ export function BotWorkspaceView() {
           )}
         >
           <div className="flex items-center gap-2 md:hidden">
-            <SidebarTrigger aria-label={gt("Toggle sidebar")} />
+            <SidebarTrigger aria-label={gt`Toggle sidebar`} />
           </div>
         </div>
         <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
@@ -166,7 +166,7 @@ export function BotWorkspaceView() {
       >
         <div className="flex min-w-0 items-center gap-2.5 [-webkit-app-region:no-drag]">
           <div className="md:hidden">
-            <SidebarTrigger aria-label={gt("Toggle sidebar")} />
+            <SidebarTrigger aria-label={gt`Toggle sidebar`} />
           </div>
           <BotAvatarCanvas
             avatar={activeBot.avatar}
@@ -253,7 +253,7 @@ export function BotWorkspaceView() {
           <div
             role="separator"
             aria-orientation="vertical"
-            aria-label={gt("Resize mini-desktop panel width")}
+            aria-label={gt`Resize mini-desktop panel width`}
             tabIndex={0}
             onPointerDown={handleResizePointerDown}
             onDoubleClick={() => {

@@ -65,12 +65,12 @@ function ChromePreview({ id }: { id: string }) {
     <div className="grid h-full min-h-0 place-items-center bg-muted/20 p-3 text-center text-xs text-muted-foreground">
       {frame ? (
         <img
-          alt={gt("Live Chrome preview")}
+          alt={gt`Live Chrome preview`}
           className="max-h-full w-full object-contain"
           src={frame}
         />
       ) : (
-        error || gt("Waiting for a web page in the paired window")
+        error || gt`Waiting for a web page in the paired window`
       )}
     </div>
   );
@@ -144,9 +144,7 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-xs">
         <GlobeIcon className="size-4" />
-        <strong className="mr-auto">
-          {links.personal ? gt("Personal Chrome") : gt("OpenBUA")}
-        </strong>
+        <strong className="mr-auto">{links.personal ? gt`Personal Chrome` : gt`OpenBUA`}</strong>
         <button
           className={button}
           onClick={() => {
@@ -155,18 +153,15 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
           }}
         >
           <RadioIcon className="size-3.5" />
-          {record.recording ? gt("Recording") : gt("Workflows")}
+          {record.recording ? gt`Recording` : gt`Workflows`}
         </button>
-        <button
-          className={button}
-          onClick={() => setForm(form === "devices" ? null : "devices")}
-        >
+        <button className={button} onClick={() => setForm(form === "devices" ? null : "devices")}>
           <SmartphoneIcon className="size-3.5" />
-          {bot.desktop.deviceTarget ? bot.desktop.deviceTarget.name : gt("Devices")}
+          {bot.desktop.deviceTarget ? bot.desktop.deviceTarget.name : gt`Devices`}
         </button>
         <button className={button} onClick={() => setForm(form === "settings" ? null : "settings")}>
           <Settings2Icon className="size-3.5" />
-          {gt("Connections")}
+          {gt`Connections`}
         </button>
       </div>
       {form && (
@@ -178,11 +173,9 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
             <BotDevicesPanel bot={bot} />
           ) : form === "settings" ? (
             <>
-              <strong>{gt("Use signed-in Chrome")}</strong>
+              <strong>{gt`Use signed-in Chrome`}</strong>
               <p className="text-muted-foreground">
-                {gt(
-                  "Paste the code in OpenBUA Settings → MCP on this computer. Each bot gets a separate window. Passwords and cookies stay in Chrome.",
-                )}
+                {gt`Paste the code in OpenBUA Settings → MCP on this computer. Each bot gets a separate window. Passwords and cookies stay in Chrome.`}
               </p>
               {code && (
                 <div className="flex gap-2">
@@ -191,7 +184,7 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
                     readOnly
                     type="password"
                     autoComplete="off"
-                    aria-label={gt("Pairing code")}
+                    aria-label={gt`Pairing code`}
                     value={code}
                     onFocus={(e) => e.target.select()}
                     onClick={(e) => e.currentTarget.select()}
@@ -205,34 +198,30 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
                         .catch((e) => setError(e instanceof Error ? e.message : String(e)))
                     }
                   >
-                    {copied ? gt("Copied") : gt("Copy")}
+                    {copied ? gt`Copied` : gt`Copy`}
                   </button>
                 </div>
               )}
               <div className="flex gap-2">
                 <button className={button} onClick={() => act("pair")}>
-                  {links.personal ? gt("Replace pairing") : gt("Get pairing code")}
+                  {links.personal ? gt`Replace pairing` : gt`Get pairing code`}
                 </button>
                 {links.personal && (
                   <button className={button} onClick={() => act("disconnect")}>
-                    {gt("Return to mini-desktop")}
+                    {gt`Return to mini-desktop`}
                   </button>
                 )}
               </div>
               <hr />
-              <strong>{gt("WhatsApp agent")}</strong>
+              <strong>{gt`WhatsApp agent`}</strong>
               <p>
-                {gt(
-                  "Use a separate agent key for each bot. Paired requests run with this chat’s permissions. Restarting the server disconnects WhatsApp.",
-                )}
+                {gt`Use a separate agent key for each bot. Paired requests run with this chat’s permissions. Restarting the server disconnects WhatsApp.`}
               </p>
               {links.phone && <p>{links.phone}</p>}
-              {links.challenge && (
-                <p>{gt("Send {code} in your agent chat.", { code: links.challenge })}</p>
-              )}
+              {links.challenge && <p>{gt`Send ${links.challenge} in your agent chat.`}</p>}
               {links.phone ? (
                 <button className={button} onClick={() => act("unlink")}>
-                  {gt("Disconnect WhatsApp")}
+                  {gt`Disconnect WhatsApp`}
                 </button>
               ) : (
                 <>
@@ -241,11 +230,11 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
                     autoComplete="off"
                     className={input}
                     value={key}
-                    placeholder={gt("WhatsApp agent API key")}
+                    placeholder={gt`WhatsApp agent API key`}
                     onChange={(e) => setKey(e.target.value)}
                   />
                   <button disabled={!key.trim()} className={button} onClick={() => act("whatsapp")}>
-                    {gt("Pair WhatsApp")}
+                    {gt`Pair WhatsApp`}
                   </button>
                 </>
               )}
@@ -254,20 +243,20 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
             <>
               {record.recording ? (
                 <>
-                  <strong>{gt("Recording this browser window")}</strong>
+                  <strong>{gt`Recording this browser window`}</strong>
                   <input
                     className={input}
                     value={reason}
-                    placeholder={gt("Reason for waiting, such as a verification prompt")}
+                    placeholder={gt`Reason for waiting, such as a verification prompt`}
                     onChange={(e) => setReason(e.target.value)}
                   />
                   <div className="flex flex-wrap gap-2">
                     {(
                       [
-                        ["mark", gt("Mark wait")],
-                        ["frame", gt("Save frame")],
-                        ["stop", gt("Stop and save")],
-                        ["cancel", gt("Discard")],
+                        ["mark", gt`Mark wait`],
+                        ["frame", gt`Save frame`],
+                        ["stop", gt`Stop and save`],
+                        ["cancel", gt`Discard`],
                       ] as const
                     ).map(([name, label]) => (
                       <button className={button} key={name} onClick={() => act("workflow", name)}>
@@ -279,14 +268,12 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
               ) : (
                 <>
                   <p>
-                    {gt(
-                      "Record actions and labels across this window. Saving replaces the previous example. Avoid private pages.",
-                    )}
+                    {gt`Record actions and labels across this window. Saving replaces the previous example. Avoid private pages.`}
                   </p>
                   <input
                     className={input}
                     value={goal}
-                    placeholder={gt("Optional goal or repeat rule")}
+                    placeholder={gt`Optional goal or repeat rule`}
                     onChange={(e) => setGoal(e.target.value)}
                   />
                   <label className="block">
@@ -295,26 +282,26 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
                       checked={excerpts}
                       onChange={(e) => setExcerpts(e.target.checked)}
                     />{" "}
-                    {gt("Include short copy and paste excerpts")}
+                    {gt`Include short copy and paste excerpts`}
                   </label>
                   <div className="flex flex-wrap gap-2">
                     <button className={button} onClick={() => act("workflow", "start")}>
-                      {gt("Record workflow")}
+                      {gt`Record workflow`}
                     </button>
                     {record.example && (
                       <>
                         <button className={button} onClick={() => act("run")}>
-                          {gt("Run with this bot")}
+                          {gt`Run with this bot`}
                         </button>
                         <button className={button} onClick={() => act("workflow", "delete")}>
-                          {gt("Delete")}
+                          {gt`Delete`}
                         </button>
                       </>
                     )}
                   </div>
                   {record.example && (
                     <details>
-                      <summary>{gt("Review actions and timing")}</summary>
+                      <summary>{gt`Review actions and timing`}</summary>
                       <pre className="whitespace-pre-wrap break-words">{record.example}</pre>
                       {record.frames?.map((frame, index) =>
                         frame.image.startsWith("data:image/jpeg;base64,") ? (
@@ -322,7 +309,7 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
                             key={frame.at}
                             src={frame.image}
                             className="my-2 w-full"
-                            alt={gt("Preview") + " " + (index + 1)}
+                            alt={gt`Preview` + " " + (index + 1)}
                           />
                         ) : null,
                       )}

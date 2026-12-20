@@ -1,13 +1,6 @@
 import { useEffect, useState } from "react";
 import { T, useGT } from "gt-react";
-import {
-  CheckIcon,
-  CopyIcon,
-  DicesIcon,
-  ExternalLinkIcon,
-  MonitorIcon,
-  XIcon,
-} from "lucide-react";
+import { CheckIcon, CopyIcon, DicesIcon, ExternalLinkIcon, MonitorIcon, XIcon } from "lucide-react";
 import { renderAvatarSvg, validateAvatar, type AvatarDefinition } from "open-bot-avatar";
 
 import { ALL_AVATAR_PRESETS, BotAvatarCanvas, resolveAvatarDefinition } from "./BotAvatarCanvas";
@@ -23,12 +16,7 @@ import {
   type DesktopPlatformInfo,
 } from "./types";
 
-const OS_IDS: ReadonlyArray<BotDesktopOs> = [
-  "linux",
-  "macos-wsm",
-  "macos-native",
-  "windows-wacos",
-];
+const OS_IDS: ReadonlyArray<BotDesktopOs> = ["linux", "macos-wsm", "macos-native", "windows-wacos"];
 
 const COLOR_SWATCHES = [
   "#ff6a1a",
@@ -66,7 +54,8 @@ function defaultAvatarConfig(): BotAvatarConfig {
   const randomPreset =
     ALL_AVATAR_PRESETS[Math.floor(Math.random() * ALL_AVATAR_PRESETS.length)] ??
     ALL_AVATAR_PRESETS[0]!;
-  const randomColor = COLOR_SWATCHES[Math.floor(Math.random() * COLOR_SWATCHES.length)] ?? "#ff6a1a";
+  const randomColor =
+    COLOR_SWATCHES[Math.floor(Math.random() * COLOR_SWATCHES.length)] ?? "#ff6a1a";
   return {
     presetId: randomPreset.id,
     customDefinition: null,
@@ -151,7 +140,7 @@ function BotCreatorForm({
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const materialLabel = (mat: BotAvatarMaterial) =>
-    mat === "fluffy" ? gt("Fluffy") : mat === "glass" ? gt("Glass") : gt("Flat");
+    mat === "fluffy" ? gt`Fluffy` : mat === "glass" ? gt`Glass` : gt`Flat`;
 
   const handleRandomize = () => {
     const next = defaultAvatarConfig();
@@ -188,15 +177,13 @@ function BotCreatorForm({
         customDefinition: checked.value,
       }));
     } catch (error) {
-      setJsonError(error instanceof Error ? error.message : gt("Invalid JSON"));
+      setJsonError(error instanceof Error ? error.message : gt`Invalid JSON`);
     }
   };
 
   const handleCopyJson = async () => {
     try {
-      await navigator.clipboard.writeText(
-        JSON.stringify(resolveAvatarDefinition(avatar), null, 2),
-      );
+      await navigator.clipboard.writeText(JSON.stringify(resolveAvatarDefinition(avatar), null, 2));
       setCopiedJson(true);
       setTimeout(() => setCopiedJson(false), 1500);
     } catch {
@@ -208,7 +195,7 @@ function BotCreatorForm({
     event.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setSubmitError(gt("Please give your bot a name."));
+      setSubmitError(gt`Please give your bot a name.`);
       return;
     }
     const [wRaw, hRaw] = resolutionKey.split("x");
@@ -252,7 +239,7 @@ function BotCreatorForm({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label={editingBot ? gt("Edit Bot") : gt("Create Bot")}
+      aria-label={editingBot ? gt`Edit Bot` : gt`Create Bot`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -264,13 +251,13 @@ function BotCreatorForm({
         <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <h2 className="text-sm font-semibold">
-              {editingBot ? gt("Edit {name}", { name: editingBot.name }) : <T>Create New Bot</T>}
+              {editingBot ? gt`Edit ${editingBot.name}` : <T>Create New Bot</T>}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label={gt("Close")}
+            aria-label={gt`Close`}
             className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <XIcon className="size-4" />
@@ -280,16 +267,11 @@ function BotCreatorForm({
         <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[290px_1fr]">
           <div className="flex flex-col items-center gap-4 border-b border-border bg-background/60 p-5 md:border-r md:border-b-0">
             <div className="relative flex size-48 items-center justify-center rounded-2xl border border-border bg-gradient-to-b from-muted/50 to-background shadow-inner">
-              <BotAvatarCanvas
-                avatar={avatar}
-                state={previewState}
-                size={156}
-                followPointer
-              />
+              <BotAvatarCanvas avatar={avatar} state={previewState} size={156} followPointer />
               <button
                 type="button"
                 onClick={handleRandomize}
-                aria-label={gt("Randomize avatar")}
+                aria-label={gt`Randomize avatar`}
                 className="absolute right-2.5 bottom-2.5 flex items-center gap-1 rounded-lg border border-border bg-card/90 px-2 py-1 text-2xs font-medium text-muted-foreground shadow-sm hover:text-foreground"
               >
                 <DicesIcon className="size-3.5" />
@@ -429,7 +411,7 @@ function BotCreatorForm({
                 <input
                   type="text"
                   required
-                  placeholder={gt("Atlas, Nova, Scout")}
+                  placeholder={gt`Atlas, Nova, Scout`}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm text-foreground outline-none focus:border-primary"
@@ -441,7 +423,7 @@ function BotCreatorForm({
                 </span>
                 <input
                   type="text"
-                  placeholder={gt("Web Research Operator")}
+                  placeholder={gt`Web Research Operator`}
                   value={role}
                   onChange={(event) => setRole(event.target.value)}
                   className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm text-foreground outline-none focus:border-primary"
@@ -457,7 +439,7 @@ function BotCreatorForm({
                 rows={2}
                 value={instructions}
                 onChange={(event) => setInstructions(event.target.value)}
-                placeholder={gt("Describe what this bot specializes in inside its mini-desktop...")}
+                placeholder={gt`Describe what this bot specializes in inside its mini-desktop...`}
                 className="w-full resize-none rounded-lg border border-input bg-background px-3 py-1.5 text-xs text-foreground outline-none focus:border-primary"
               />
             </label>
@@ -472,7 +454,7 @@ function BotCreatorForm({
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {gt("Avatar Shapes ({count})", { count: ALL_AVATAR_PRESETS.length })}
+                {gt`Avatar Shapes (${ALL_AVATAR_PRESETS.length})`}
               </button>
               <button
                 type="button"
@@ -538,7 +520,7 @@ function BotCreatorForm({
                     ) : (
                       <CopyIcon className="size-3" />
                     )}
-                    {copiedJson ? gt("Copied") : gt("Copy JSON")}
+                    {copiedJson ? gt`Copied` : gt`Copy JSON`}
                   </button>
                 </div>
                 <textarea
@@ -570,34 +552,34 @@ function BotCreatorForm({
                         osId === "linux"
                           ? {
                               id: osId,
-                              label: gt("Linux (WSL2 / X11)"),
-                              subtitle: gt("Fastest · OpenBUA + Linux apps"),
+                              label: gt`Linux (WSL2 / X11)`,
+                              subtitle: gt`Fastest · OpenBUA + Linux apps`,
                             }
                           : osId === "macos-wsm"
                             ? {
                                 id: osId,
-                                label: gt("macOS (WSM)"),
-                                subtitle: gt("Xcode, iOS Simulator & Mac apps on Windows"),
+                                label: gt`macOS (WSM)`,
+                                subtitle: gt`Xcode, iOS Simulator & Mac apps on Windows`,
                               }
                             : osId === "macos-native"
                               ? {
                                   id: osId,
-                                  label: gt("Native macOS"),
-                                  subtitle: gt("Local Mac or SSH Mac · Xcode & iOS"),
+                                  label: gt`Native macOS`,
+                                  subtitle: gt`Local Mac or SSH Mac · Xcode & iOS`,
                                 }
                               : {
                                   id: osId,
-                                  label: gt("Windows + WacOS"),
-                                  subtitle: gt("Liquid Glass macOS shell on Windows 11"),
+                                  label: gt`Windows + WacOS`,
+                                  subtitle: gt`Liquid Glass macOS shell on Windows 11`,
                                 };
                       const info = platforms.find((p) => p.id === opt.id);
                       const selected = osPlatform === opt.id;
                       const badge = info
                         ? info.running
-                          ? gt("Ready")
+                          ? gt`Ready`
                           : info.installed
-                            ? gt("Stopped")
-                            : gt("Setup")
+                            ? gt`Stopped`
+                            : gt`Setup`
                         : null;
                       return (
                         <button
@@ -708,7 +690,7 @@ function BotCreatorForm({
                       type="text"
                       value={defaultUrl}
                       onChange={(event) => setDefaultUrl(event.target.value)}
-                      placeholder={gt("None (open mini-desktop only)")}
+                      placeholder={gt`None (open mini-desktop only)`}
                       className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus:border-primary"
                     />
                   </label>
@@ -775,11 +757,11 @@ function BotCreatorForm({
           >
             {submitting
               ? editingBot
-                ? gt("Saving...")
-                : gt("Creating...")
+                ? gt`Saving...`
+                : gt`Creating...`
               : editingBot
-                ? gt("Save Bot")
-                : gt("Create Bot")}
+                ? gt`Save Bot`
+                : gt`Create Bot`}
           </button>
         </div>
       </form>

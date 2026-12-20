@@ -1,10 +1,5 @@
 import { create } from "zustand";
-import {
-  buabotApi,
-  type AguiResources,
-  type BotRecord,
-  type CreateBotPayload,
-} from "./types";
+import { buabotApi, type AguiResources, type BotRecord, type CreateBotPayload } from "./types";
 
 interface BotStoreState {
   bots: ReadonlyArray<BotRecord>;
@@ -189,9 +184,7 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
     try {
       const res = await buabotApi.startDesktop(id);
       set((state) => ({
-        bots: state.bots.map((bot) =>
-          bot.id === id ? { ...bot, liveDesktop: res.desktop } : bot,
-        ),
+        bots: state.bots.map((bot) => (bot.id === id ? { ...bot, liveDesktop: res.desktop } : bot)),
       }));
     } catch (error) {
       set({ error: error instanceof Error ? error.message : String(error) });
@@ -224,9 +217,7 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
     try {
       const res = await buabotApi.getDesktop(id);
       set((state) => ({
-        bots: state.bots.map((bot) =>
-          bot.id === id ? { ...bot, liveDesktop: res.desktop } : bot,
-        ),
+        bots: state.bots.map((bot) => (bot.id === id ? { ...bot, liveDesktop: res.desktop } : bot)),
       }));
     } catch {
       // Ignore transient poll failure.

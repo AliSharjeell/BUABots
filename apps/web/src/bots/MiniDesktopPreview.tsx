@@ -19,7 +19,9 @@ function buildLiveNovncUrl(rawUrl: string | undefined, port: number | undefined)
     if (!parsed.searchParams.has("reconnect")) parsed.searchParams.set("reconnect", "true");
     if (!parsed.searchParams.has("show_dot")) parsed.searchParams.set("show_dot", "true");
     const isLocalhost =
-      parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost" || parsed.hostname === "::1";
+      parsed.hostname === "127.0.0.1" ||
+      parsed.hostname === "localhost" ||
+      parsed.hostname === "::1";
     if (isLocalhost) {
       // Avoid zlib deflate/inflate CPU overhead on loopback while keeping crisp text quality.
       if (!parsed.searchParams.has("compression")) parsed.searchParams.set("compression", "0");
@@ -122,11 +124,7 @@ export function MiniDesktopPreview({
           const kind = parsed.event ?? "move";
           const hudLabel =
             parsed.label ??
-            (kind === "key" && parsed.key
-              ? gt("Key: {key}", { key: parsed.key })
-              : kind === "move"
-                ? null
-                : kind);
+            (kind === "key" && parsed.key ? gt`Key: ${parsed.key}` : kind === "move" ? null : kind);
           if (hudLabel) {
             setLiveHudAction(hudLabel);
             if (hudTimerRef.current !== null) window.clearTimeout(hudTimerRef.current);
@@ -148,7 +146,7 @@ export function MiniDesktopPreview({
           } else if (kind === "right_click") {
             void controller.animateClick(
               pt ?? controller.mapDesktopPoint(640, 360, desktopWidth, desktopHeight),
-              { label: parsed.label ?? gt("Right Click") },
+              { label: parsed.label ?? gt`Right Click` },
             );
           } else if (kind === "scroll" || kind === "scroll_up" || kind === "scroll_down") {
             const dir = parsed.direction ?? (kind === "scroll_up" ? "up" : "down");
@@ -229,10 +227,10 @@ export function MiniDesktopPreview({
     try {
       if (desktop?.human_needed) {
         await buabotApi.resumeHuman(bot.id);
-        showNotice(gt("Handed control back to bot"));
+        showNotice(gt`Handed control back to bot`);
       } else {
-        await buabotApi.needHuman(bot.id, gt("Manual takeover from BUA Bots"));
-        showNotice(gt("Paused bot for human control"));
+        await buabotApi.needHuman(bot.id, gt`Manual takeover from BUA Bots`);
+        showNotice(gt`Paused bot for human control`);
       }
       await refreshBotDesktop(bot.id);
     } catch (error) {
@@ -336,12 +334,13 @@ export function MiniDesktopPreview({
             <iframe
               key={`${bot.id}-${novncUrl}`}
               src={novncUrl}
-              title={gt("{name} live mini-desktop", { name: bot.name })}
+              title={gt`${bot.name} live mini-desktop`}
               style={{
                 width: `min(100cqw, calc(100cqh * ${frameWidth} / ${frameHeight}))`,
                 height: `min(100cqh, calc(100cqw * ${frameHeight} / ${frameWidth}))`,
               }}
               className={cn("border-0 bg-black", isResizing && "pointer-events-none")}
+              // oxlint-disable-next-line react/iframe-missing-sandbox -- local noVNC viewer requires both scripts and same-origin for WebSocket canvas
               sandbox="allow-same-origin allow-scripts allow-forms allow-pointer-lock"
               allow="clipboard-read; clipboard-write"
             />
@@ -350,7 +349,7 @@ export function MiniDesktopPreview({
               src={buabotApiUrl(
                 `/bots/${encodeURIComponent(bot.id)}/desktop/screenshot?max_width=854&format=jpeg&t=${frameTick}`,
               )}
-              alt={gt("{name} mini-desktop screenshot", { name: bot.name })}
+              alt={gt`${bot.name} mini-desktop screenshot`}
               className="max-h-full max-w-full object-contain"
             />
           )
@@ -358,7 +357,7 @@ export function MiniDesktopPreview({
           <div className="flex max-w-sm flex-col items-center gap-3 px-6 text-center">
             <BotAvatarCanvas avatar={bot.avatar} state={bot.status} size={84} followPointer />
             <h3 className="text-sm font-semibold text-foreground">
-              {gt("{name}'s Personal Mini-Desktop", { name: bot.name })}
+              {gt`${bot.name}'s Personal Mini-Desktop`}
             </h3>
             {desktopError ? (
               <p className="max-w-xs text-2xs text-destructive">{desktopError}</p>
