@@ -161,6 +161,13 @@ export const makeConnections = Effect.fn("BrowserConnections.make")(function* ()
       }
       const session = bot.desktop.sessionName;
       if (!/^buabot-[a-z0-9-]+$/.test(session)) return { error: "Invalid desktop" } as Reply;
+      const direct = yield* agui.openbuaCommand(session, call, bot.id);
+      if (direct.ok && direct.data) {
+        return direct.data as Reply;
+      }
+      if (direct.status !== 404) {
+        return (direct.data as Reply | null) ?? { error: direct.error || "Browser unavailable." };
+      }
       const encoded = Buffer.from(yield* stringifyJson(call)).toString("base64url");
       const res = yield* agui.execInGui(session, {
         command: "node ~/.agent-gui-terminal/openbua/desktop.mjs " + session + " call " + encoded,
