@@ -31,10 +31,20 @@ export function BotSidebar() {
     if (!initialized) {
       void refreshBots();
     }
-    const timer = window.setInterval(() => {
-      void refreshBots(true);
-    }, 8000);
-    return () => window.clearInterval(timer);
+    let pending = false;
+    const refresh = () => {
+      if (document.hidden || pending) return;
+      pending = true;
+      void refreshBots(true).finally(() => {
+        pending = false;
+      });
+    };
+    const timer = window.setInterval(refresh, 8000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [initialized, refreshBots]);
 
   const normalizedQuery = query.trim().toLowerCase();

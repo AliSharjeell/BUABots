@@ -68,6 +68,7 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
   sendingBotIds: {},
 
   refreshBots: async (silent = false) => {
+    if (get().loading && !get().initialized) return;
     if (!silent) set({ loading: true, error: null });
     try {
       const data = await buabotApi.listBots();
