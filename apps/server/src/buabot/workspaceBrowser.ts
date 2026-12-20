@@ -98,6 +98,12 @@ if(action==="--mcp"){
 }else if(action==="click"){
  if(!/^af_[a-zA-Z0-9_-]+$/.test(params||""))throw Error("Use click with the exact OpenBUA ref from state or find");
  await perform("click_element",{refId:params});
+}else if(action==="run"){
+ const raw=params==="-"?readFileSync(0,"utf8"):process.argv.slice(3).join(" ").trim();
+ const parsed=JSON.parse(raw||"[]");
+ const steps=Array.isArray(parsed)?parsed:parsed?.steps;
+ if(!Array.isArray(steps)||steps.length===0||steps.length>12)throw Error("Use run with a JSON array of 1-12 steps (or - for stdin)");
+ await perform("run_steps",{steps,stopOnError:parsed?.stopOnError!==false});
 }else if(action==="scroll"){
  if(!["up","down","top","bottom"].includes(params))throw Error("Use scroll up, down, top or bottom");
  await perform("scroll_page",{direction:params});

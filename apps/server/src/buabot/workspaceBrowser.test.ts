@@ -37,7 +37,7 @@ describe("workspace browser", () => {
         controls: [control],
         visibleTextMatches: [control],
       };
-      if (command.name === "fill_form_fields" && command.observe)
+      if ((command.name === "fill_form_fields" || command.name === "run_steps") && command.observe)
         return res.end(
           JSON.stringify({
             content: [
@@ -99,6 +99,26 @@ describe("workspace browser", () => {
       await NodeFSP.rmdir(NodePath.dirname(path));
       await expect(run("shot", "1080")).rejects.toMatchObject({ code: 1 });
       expect(calls).toHaveLength(5);
+      const seq = await run(
+        "run",
+        JSON.stringify([
+          { op: "click", refId: "af_103" },
+          { op: "click", text: "Add a note" },
+          { op: "fill", selector: "textarea", value: "hi" },
+          { op: "click", text: "Send" },
+        ]),
+      );
+      expect(seq.stdout).toContain("Verified");
+      expect(calls[5]?.name).toBe("run_steps");
+      expect(calls[5]?.params).toMatchObject({
+        stopOnError: true,
+        steps: [
+          { op: "click", refId: "af_103" },
+          { op: "click", text: "Add a note" },
+          { op: "fill", selector: "textarea", value: "hi" },
+          { op: "click", text: "Send" },
+        ],
+      });
     } finally {
       server.close();
       await NodeFSP.rm(dir, { recursive: true, force: true });
