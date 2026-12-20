@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { T, useGT } from "gt-react";
 import {
   CheckIcon,
   CopyIcon,
   DicesIcon,
+  ExternalLinkIcon,
   MonitorIcon,
   XIcon,
 } from "lucide-react";
@@ -11,13 +12,27 @@ import { renderAvatarSvg, validateAvatar, type AvatarDefinition } from "open-bot
 
 import { ALL_AVATAR_PRESETS, BotAvatarCanvas, resolveAvatarDefinition } from "./BotAvatarCanvas";
 import { useBotStore } from "./botStore";
-import type {
-  BotAvatarConfig,
-  BotAvatarMaterial,
-  BotAvatarMood,
-  BotAvatarState,
-  BotRecord,
+import {
+  buabotApi,
+  type BotAvatarConfig,
+  type BotAvatarMaterial,
+  type BotAvatarMood,
+  type BotAvatarState,
+  type BotDesktopOs,
+  type BotRecord,
+  type DesktopPlatformInfo,
 } from "./types";
+
+const OS_OPTIONS: ReadonlyArray<{
+  readonly id: BotDesktopOs;
+  readonly label: string;
+  readonly subtitle: string;
+}> = [
+  { id: "linux", label: "Linux (WSL2 / X11)", subtitle: "Fastest · OpenBUA + Linux apps" },
+  { id: "macos-wsm", label: "macOS (WSM)", subtitle: "Xcode, iOS Simulator & Mac apps on Windows" },
+  { id: "macos-native", label: "Native macOS", subtitle: "Local Mac or SSH Mac · Xcode & iOS" },
+  { id: "windows-wacos", label: "Windows + WacOS", subtitle: "Liquid Glass macOS shell on Windows 11" },
+];
 
 const COLOR_SWATCHES = [
   "#ff6a1a",
@@ -96,12 +111,38 @@ function BotCreatorForm({
   const [avatar, setAvatar] = useState<BotAvatarConfig>(
     editingBot?.avatar ?? defaultAvatarConfig(),
   );
+  const [osPlatform, setOsPlatform] = useState<BotDesktopOs>(
+    editingBot?.desktop.osPlatform ?? "linux",
+  );
+  const [sshHost, setSshHost] = useState(editingBot?.desktop.sshHost ?? "");
+  const [sshPort, setSshPort] = useState(
+    editingBot?.desktop.sshPort !== undefined ? String(editingBot.desktop.sshPort) : "",
+  );
+  const [sshUser, setSshUser] = useState(editingBot?.desktop.sshUser ?? "");
+  const [platforms, setPlatforms] = useState<ReadonlyArray<DesktopPlatformInfo>>([]);
   const [defaultUrl, setDefaultUrl] = useState(editingBot?.desktop.defaultUrl ?? "");
   const [resolutionKey, setResolutionKey] = useState(
     `${editingBot?.desktop.width ?? 1280}x${editingBot?.desktop.height ?? 800}`,
   );
   const [lite, setLite] = useState(editingBot?.desktop.lite ?? false);
   const [autoStart, setAutoStart] = useState(editingBot?.desktop.autoStart ?? true);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads live OS backend availability (Linux, WSM, Native macOS, WacOS) when opening the Desktop tab
+  useEffect(() => {
+    if (tab !== "desktop") return;
+    let active = true;
+    void buabotApi
+      .listPlatforms()
+      .then((res) => {
+        if (active) setPlatforms(res.platforms ?? []);
+      })
+      .catch(() => {
+        // Keep static OS choices when daemon is offline.
+      });
+    return () => {
+      active = false;
+    };
+  }, [tab]);
 
   const [previewState, setPreviewState] = useState<BotAvatarState>("idle");
   const [tab, setTab] = useState<"gallery" | "json" | "desktop">("gallery");
@@ -181,12 +222,17 @@ function BotCreatorForm({
     setSubmitting(true);
     setSubmitError(null);
     try {
+      const parsedPort = Number(sshPort);
       const payload = {
         name: trimmedName,
         role: role.trim(),
         instructions: instructions.trim(),
         avatar,
         desktop: {
+          osPlatform,
+          ...(sshHost.trim() ? { sshHost: sshHost.trim() } : {}),
+          ...(sshPort.trim() && Number.isFinite(parsedPort) ? { sshPort: parsedPort } : {}),
+          ...(sshUser.trim() ? { sshUser: sshUser.trim() } : {}),
           defaultUrl: defaultUrl.trim(),
           width,
           height,
@@ -518,6 +564,121 @@ function BotCreatorForm({
 
             {tab === "desktop" ? (
               <div className="space-y-3 rounded-xl border border-border bg-background/50 p-3.5">
+                <div className="space-y-1.5">
+                  <span className="text-xs font-medium">
+                    <T>Computer OS / Runtime</T>
+                  </span>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {OS_OPTIONS.map((opt) => {
+                      const info = platforms.find((p) => p.id === opt.id);
+                      const selected = osPlatform === opt.id;
+                      const badge = info
+                        ? info.running
+                          ? gt("Ready")
+                          : info.installed
+                            ? gt("Stopped")
+                            : gt("Setup")
+                        : null;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setOsPlatform(opt.id);
+                            if (opt.id === "macos-wsm") {
+                              if (!sshHost) setSshHost(info?.ssh_host ?? "127.0.0.1");
+                              if (!sshPort) setSshPort(String(info?.ssh_port ?? 2222));
+                              if (!sshUser) setSshUser(info?.ssh_user ?? "wsm");
+                            }
+                          }}
+                          className={`flex flex-col items-start gap-0.5 rounded-lg border p-2.5 text-left transition-colors ${
+                            selected
+                              ? "border-primary bg-primary/10 text-foreground"
+                              : "border-border bg-background/70 text-muted-foreground hover:border-foreground/25 hover:text-foreground"
+                          }`}
+                        >
+                          <div className="flex w-full items-center justify-between gap-2">
+                            <span className="text-xs font-medium text-foreground">{opt.label}</span>
+                            {badge ? (
+                              <span
+                                className={`rounded-full px-1.5 py-0.5 text-3xs font-medium ${
+                                  info?.running
+                                    ? "bg-success/15 text-success"
+                                    : "bg-muted text-muted-foreground"
+                                }`}
+                              >
+                                {badge}
+                              </span>
+                            ) : null}
+                          </div>
+                          <span className="text-2xs text-muted-foreground">{opt.subtitle}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {(() => {
+                    const activeInfo = platforms.find((p) => p.id === osPlatform);
+                    if (!activeInfo || activeInfo.running) return null;
+                    return (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-2.5 py-1.5 text-2xs text-muted-foreground">
+                        <span>{activeInfo.setup_hint}</span>
+                        {activeInfo.download_url ? (
+                          <a
+                            href={activeInfo.download_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                          >
+                            <T>Download</T>
+                            <ExternalLinkIcon className="size-3" />
+                          </a>
+                        ) : null}
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {osPlatform === "macos-wsm" || osPlatform === "macos-native" ? (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <label className="space-y-1">
+                      <span className="text-2xs font-medium text-muted-foreground">
+                        <T>SSH Host (blank for local Mac)</T>
+                      </span>
+                      <input
+                        type="text"
+                        value={sshHost}
+                        onChange={(event) => setSshHost(event.target.value)}
+                        placeholder={osPlatform === "macos-wsm" ? "127.0.0.1" : "100.x.y.z"}
+                        className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 font-mono text-2xs outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-2xs font-medium text-muted-foreground">
+                        <T>SSH Port</T>
+                      </span>
+                      <input
+                        type="text"
+                        value={sshPort}
+                        onChange={(event) => setSshPort(event.target.value)}
+                        placeholder={osPlatform === "macos-wsm" ? "2222" : "22"}
+                        className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 font-mono text-2xs outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-2xs font-medium text-muted-foreground">
+                        <T>SSH User</T>
+                      </span>
+                      <input
+                        type="text"
+                        value={sshUser}
+                        onChange={(event) => setSshUser(event.target.value)}
+                        placeholder={osPlatform === "macos-wsm" ? "wsm" : "user"}
+                        className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 font-mono text-2xs outline-none focus:border-primary"
+                      />
+                    </label>
+                  </div>
+                ) : null}
+
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <label className="space-y-1">
                     <span className="text-xs font-medium">
