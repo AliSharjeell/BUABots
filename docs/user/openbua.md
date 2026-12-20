@@ -21,6 +21,16 @@ If the desktop is visible but Workflows cannot connect, check the pinned tab. A 
 
 From the bot's workspace, `node openbua.mjs start` and `node openbua.mjs stop` control its mini-desktop. Use `node openbua.mjs catalog` to see browser tools, `node openbua.mjs list_browser_tabs` to check the connection, or `node openbua.mjs --mcp` for a stdio MCP client.
 
+## Check what the bot can see
+
+Run these commands in the bot's workspace. The bot uses the same commands from chat.
+
+- `node openbua.mjs state` lists current controls, prioritizing open menus and dialogs. `node openbua.mjs find "Connect"` searches beyond the first page of controls.
+- Use `node openbua.mjs fill REF "your text"` with a current field reference. This requests no Enter key. For multiline content, pass `-` as the text and supply UTF-8 on standard input. Sites may autosave edits.
+- `node openbua.mjs shot 480` saves a JPEG in a temporary folder and prints its path. Use `720` for small text. The image covers the mini-desktop or the active tab of the paired Chrome window. The MCP `snapshot` tool returns the image directly. Capture only when needed and remove local files after use.
+
+If a click loses its response, inspect the page before taking another action. Check the actual recipient or post and look for confirmation before marking it complete. A screenshot alone cannot guarantee that a scheduled action ran once.
+
 ## Teach a task
 
 Choose **Workflows → Record workflow**. Add an optional goal or repeat rule first. Demonstrate the steps in the chosen browser window. You can switch tabs. Only enable clipboard excerpts for non-sensitive examples. The recorder captures accessible labels, nearby visible controls and time between actions. **Mark wait** explains a delay. Sign in and complete CAPTCHAs yourself. **Save frame** keeps a screenshot for review.
