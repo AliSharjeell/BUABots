@@ -43,6 +43,8 @@ export interface AguiHealthResponse {
 
 export interface AguiGuiSession {
   readonly name: string;
+  readonly os_platform?: string;
+  readonly capabilities?: ReadonlyArray<string>;
   readonly display?: string;
   readonly display_num?: number;
   readonly width?: number;
@@ -73,6 +75,68 @@ export interface AguiBridgeHandle {
   readonly baseUrl: string;
   readonly ensureDaemon: () => Effect.Effect<boolean>;
   readonly health: () => Effect.Effect<AguiHealthResponse>;
+  readonly listPlatforms: () => Effect.Effect<
+    AguiJsonResult<{ readonly platforms: ReadonlyArray<Record<string, unknown>> }>
+  >;
+  readonly listDevices: (
+    sessionName?: string,
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly createLightweightAndroidAvd: (input?: {
+    readonly name?: string;
+    readonly ramMb?: number;
+  }) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly bootAndroidAvd: (
+    avdName: string,
+    ramMb?: number,
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly stopAndroidDevice: (
+    serial: string,
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly androidState: (
+    serial: string,
+    query?: string,
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly androidTap: (
+    serial: string,
+    input: { readonly ref?: string; readonly x?: number; readonly y?: number },
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly androidType: (
+    serial: string,
+    text: string,
+    enter?: boolean,
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly androidKey: (
+    serial: string,
+    key: string,
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly androidOpen: (
+    serial: string,
+    target: string,
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly androidScreenshot: (
+    serial: string,
+    maxWidth?: number,
+  ) => Effect.Effect<Uint8Array | null>;
+  readonly listSimulators: (
+    name: string,
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly bootSimulator: (
+    name: string,
+    device: string,
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly iosSimulatorScreenshot: (
+    name: string,
+    udid: string,
+    maxWidth?: number,
+  ) => Effect.Effect<Uint8Array | null>;
+  readonly iosUsbScreenshot: (
+    udid: string,
+    maxWidth?: number,
+  ) => Effect.Effect<Uint8Array | null>;
+  readonly iosUsbOpen: (
+    udid: string,
+    bundleId: string,
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
   readonly listGuis: () => Effect.Effect<{
     readonly ok: boolean;
     readonly guis: ReadonlyArray<AguiGuiSession>;
@@ -83,6 +147,11 @@ export interface AguiBridgeHandle {
   readonly spawnGui: (input: {
     readonly name: string;
     readonly agentId: string;
+    readonly osPlatform?: string;
+    readonly sshHost?: string;
+    readonly sshPort?: number;
+    readonly sshUser?: string;
+    readonly sshKey?: string;
     readonly width?: number;
     readonly height?: number;
     readonly url?: string;
@@ -343,6 +412,11 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
         readonly resource_warning?: string;
       }>("POST", "/api/guis", {
         name: input.name,
+        ...(input.osPlatform ? { os_platform: input.osPlatform } : {}),
+        ...(input.sshHost ? { ssh_host: input.sshHost } : {}),
+        ...(input.sshPort !== undefined ? { ssh_port: input.sshPort } : {}),
+        ...(input.sshUser ? { ssh_user: input.sshUser } : {}),
+        ...(input.sshKey ? { ssh_key: input.sshKey } : {}),
         width: input.width ?? 1280,
         height: input.height ?? 800,
         // Re-cloning the master on every start overwrites this bot's existing Chrome profile.
@@ -489,6 +563,179 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
       requestJson<Record<string, unknown>>(
         "POST",
         `/api/guis/${encodeURIComponent(name)}/sync-back`,
+      ),
+
+    listPlatforms: Effect.fn("AguiBridge.listPlatforms")(function* () {
+      yield* ensureDaemon();
+      return yield* requestJson<{ readonly platforms: ReadonlyArray<Record<string, unknown>> }>(
+        "GET",
+        "/api/platforms",
+      );
+    }),
+
+    listDevices: Effect.fn("AguiBridge.listDevices")(function* (sessionName?: string) {
+      yield* ensureDaemon();
+      const suffix = sessionName ? `?session=${encodeURIComponent(sessionName)}` : "";
+      return yield* requestJson<Record<string, unknown>>("GET", `/api/devices${suffix}`);
+    }),
+
+    createLightweightAndroidAvd: Effect.fn("AguiBridge.createLightweightAndroidAvd")(function* (
+      input?: { readonly name?: string; readonly ramMb?: number },
+    ) {
+      yield* ensureDaemon();
+      const url = `${baseUrl}/api/devices/android/create-lightweight`;
+      const encoded = yield* stringifyJson({
+        ...(input?.name ? { name: input.name } : {}),
+        ...(input?.ramMb !== undefined ? { ram_mb: input.ramMb } : {}),
+      });
+      const req = HttpClientRequest.bodyText(HttpClientRequest.post(url), encoded, "application/json");
+      const maybeRes = yield* client.execute(req).pipe(
+        Effect.timeoutOption(Duration.minutes(10)),
+        Effect.orElseSucceed(() => Option.none()),
+      );
+      if (Option.isNone(maybeRes)) {
+        return { ok: false, status: 504, data: null, error: "Android AVD download timed out" };
+      }
+      const res = maybeRes.value;
+      const text = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
+      const parsed = text.length > 0 ? ((yield* parseJsonOrNull(text)) ?? { raw: text }) : null;
+      if (res.status < 200 || res.status >= 300) {
+        const detail =
+          typeof parsed === "object" && parsed !== null && "detail" in parsed
+            ? String((parsed as { detail: unknown }).detail)
+            : text || `HTTP ${res.status}`;
+        return { ok: false, status: res.status, data: null, error: detail };
+      }
+      return { ok: true, status: res.status, data: parsed as Record<string, unknown> };
+    }),
+
+    bootAndroidAvd: (avdName, ramMb = 1536) =>
+      requestJson<Record<string, unknown>>("POST", "/api/devices/android/boot", {
+        avd_name: avdName,
+        lightweight: true,
+        ram_mb: ramMb,
+      }),
+
+    stopAndroidDevice: (serial) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/devices/android/${encodeURIComponent(serial)}/stop`,
+        {},
+      ),
+
+    androidState: (serial, query) => {
+      const qs = query ? `?query=${encodeURIComponent(query)}` : "";
+      return requestJson<Record<string, unknown>>(
+        "GET",
+        `/api/devices/android/${encodeURIComponent(serial)}/state${qs}`,
+      );
+    },
+
+    androidTap: (serial, input) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/devices/android/${encodeURIComponent(serial)}/tap`,
+        {
+          ...(input.ref ? { ref: input.ref } : {}),
+          ...(input.x !== undefined ? { x: input.x } : {}),
+          ...(input.y !== undefined ? { y: input.y } : {}),
+        },
+      ),
+
+    androidType: (serial, text, enter = false) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/devices/android/${encodeURIComponent(serial)}/type`,
+        { text, enter },
+      ),
+
+    androidKey: (serial, key) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/devices/android/${encodeURIComponent(serial)}/key`,
+        { key },
+      ),
+
+    androidOpen: (serial, target) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/devices/android/${encodeURIComponent(serial)}/open`,
+        { target },
+      ),
+
+    androidScreenshot: Effect.fn("AguiBridge.androidScreenshot")(function* (
+      serial: string,
+      maxWidth = 480,
+    ) {
+      const req = HttpClientRequest.get(
+        `${baseUrl}/api/devices/android/${encodeURIComponent(serial)}/screenshot?fmt=jpeg&max_width=${maxWidth}&quality=72`,
+      );
+      const maybeRes = yield* client.execute(req).pipe(
+        Effect.timeoutOption(Duration.seconds(12)),
+        Effect.orElseSucceed(() => Option.none()),
+      );
+      if (Option.isNone(maybeRes)) return null;
+      const res = maybeRes.value;
+      if (res.status < 200 || res.status >= 300) return null;
+      const buffer = yield* res.arrayBuffer.pipe(Effect.orElseSucceed(() => null));
+      return buffer === null ? null : new Uint8Array(buffer);
+    }),
+
+    listSimulators: (name) =>
+      requestJson<Record<string, unknown>>(
+        "GET",
+        `/api/guis/${encodeURIComponent(name)}/simulators`,
+      ),
+
+    bootSimulator: (name, device) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/guis/${encodeURIComponent(name)}/simulators/boot`,
+        { device, open_app: true },
+      ),
+
+    iosSimulatorScreenshot: Effect.fn("AguiBridge.iosSimulatorScreenshot")(function* (
+      name: string,
+      udid: string,
+      maxWidth = 480,
+    ) {
+      const req = HttpClientRequest.get(
+        `${baseUrl}/api/guis/${encodeURIComponent(name)}/simulators/${encodeURIComponent(udid)}/screenshot?fmt=jpeg&max_width=${maxWidth}&quality=72`,
+      );
+      const maybeRes = yield* client.execute(req).pipe(
+        Effect.timeoutOption(Duration.seconds(12)),
+        Effect.orElseSucceed(() => Option.none()),
+      );
+      if (Option.isNone(maybeRes)) return null;
+      const res = maybeRes.value;
+      if (res.status < 200 || res.status >= 300) return null;
+      const buffer = yield* res.arrayBuffer.pipe(Effect.orElseSucceed(() => null));
+      return buffer === null ? null : new Uint8Array(buffer);
+    }),
+
+    iosUsbScreenshot: Effect.fn("AguiBridge.iosUsbScreenshot")(function* (
+      udid: string,
+      maxWidth = 480,
+    ) {
+      const req = HttpClientRequest.get(
+        `${baseUrl}/api/devices/ios-usb/${encodeURIComponent(udid)}/screenshot?fmt=jpeg&max_width=${maxWidth}&quality=72`,
+      );
+      const maybeRes = yield* client.execute(req).pipe(
+        Effect.timeoutOption(Duration.seconds(12)),
+        Effect.orElseSucceed(() => Option.none()),
+      );
+      if (Option.isNone(maybeRes)) return null;
+      const res = maybeRes.value;
+      if (res.status < 200 || res.status >= 300) return null;
+      const buffer = yield* res.arrayBuffer.pipe(Effect.orElseSucceed(() => null));
+      return buffer === null ? null : new Uint8Array(buffer);
+    }),
+
+    iosUsbOpen: (udid, bundleId) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/devices/ios-usb/${encodeURIComponent(udid)}/open`,
+        { bundle_id: bundleId },
       ),
 
     screenshot: Effect.fn("AguiBridge.screenshot")(function* (
