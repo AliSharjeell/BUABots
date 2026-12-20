@@ -51,12 +51,31 @@ export function MiniDesktopPreview({
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [liveHudAction, setLiveHudAction] = useState<string | null>(null);
   const [desktopError, setDesktopError] = useState<string | null>(null);
+  const [frameTick, setFrameTick] = useState(0);
 
   const desktop = bot.liveDesktop;
   const isRunning = desktop !== null;
   const novncUrl = buildLiveNovncUrl(desktop?.novnc_url, desktop?.novnc_port);
+  const osPlatform = desktop?.os_platform ?? bot.desktop.osPlatform ?? "linux";
+  const osLabel =
+    osPlatform === "macos-wsm"
+      ? "macOS · WSM"
+      : osPlatform === "macos-native"
+        ? "macOS"
+        : osPlatform === "windows-wacos"
+          ? "WacOS"
+          : "Linux";
   const frameWidth = desktop?.width ?? bot.desktop.width;
   const frameHeight = desktop?.height ?? bot.desktop.height;
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- poll lightweight 480p/854px JPEG frame for macOS/WSM sessions without noVNC only while tab is visible
+  useEffect(() => {
+    if (!isRunning || novncUrl) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) setFrameTick((t) => t + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isRunning, novncUrl]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls running mini-desktop telemetry (RSS, display, human_needed) while active
   useEffect(() => {
@@ -237,6 +256,9 @@ export function MiniDesktopPreview({
           <span className="truncate font-mono text-xs font-medium text-foreground">
             {bot.desktop.sessionName}
           </span>
+          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-2xs text-muted-foreground">
+            {osLabel}
+          </span>
           {typeof desktop?.rss_mb === "number" ? (
             <span className="hidden shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-2xs text-muted-foreground lg:inline">
               {`${Math.round(desktop.rss_mb)} MiB`}
@@ -324,7 +346,7 @@ export function MiniDesktopPreview({
           ) : (
             <img
               src={buabotApiUrl(
-                `/bots/${encodeURIComponent(bot.id)}/desktop/screenshot?max_width=1280`,
+                `/bots/${encodeURIComponent(bot.id)}/desktop/screenshot?max_width=854&format=jpeg&t=${frameTick}`,
               )}
               alt={gt("{name} mini-desktop screenshot", { name: bot.name })}
               className="max-h-full max-w-full object-contain"
