@@ -659,18 +659,23 @@ export const layer = Layer.unwrap(
 
       if (rest === "/desktop/start" && method === "POST") {
         const body = yield* readJsonBody(request);
-        let existing = yield* agui.getGui(bot.desktop.sessionName);
-        if (existing) {
-          if (existing.lease?.agent_id === bot.id) {
-            yield* agui.releaseGui(bot.desktop.sessionName);
-            existing = (yield* agui.getGui(bot.desktop.sessionName)) ?? existing;
-          }
-          return jsonResponse({ ok: true, desktop: existing });
-        }
         const osPlatform =
           typeof body.osPlatform === "string"
             ? body.osPlatform
             : (bot.desktop.osPlatform ?? "linux");
+        let existing = yield* agui.getGui(bot.desktop.sessionName);
+        if (existing) {
+          const existingOs = existing.os_platform ?? "linux";
+          if (existingOs === osPlatform) {
+            if (existing.lease?.agent_id === bot.id) {
+              yield* agui.releaseGui(bot.desktop.sessionName);
+              existing = (yield* agui.getGui(bot.desktop.sessionName)) ?? existing;
+            }
+            return jsonResponse({ ok: true, desktop: existing });
+          }
+          // Stop the old session when the bot switched OS platforms (e.g. linux -> macos-wsm).
+          yield* agui.stopGui(bot.desktop.sessionName);
+        }
         const sshHost =
           typeof body.sshHost === "string" ? body.sshHost : bot.desktop.sshHost;
         const sshPort =
@@ -695,6 +700,18 @@ export const layer = Layer.unwrap(
         });
         if (!spawned.ok) {
           return jsonResponse({ ok: false, error: spawned.error }, spawned.status);
+        }
+        const actualOs = spawned.data?.gui?.os_platform ?? "linux";
+        if (actualOs !== osPlatform) {
+          // Outdated agui-daemon silently ignored os_platform and booted Linux instead.
+          yield* agui.stopGui(bot.desktop.sessionName);
+          return jsonResponse(
+            {
+              ok: false,
+              error: `The running agui-daemon does not support ${osPlatform} yet (it booted ${actualOs} instead). Restart agui-daemon to enable macOS/WSM support.`,
+            },
+            503,
+          );
         }
         return jsonResponse({
           ok: true,
