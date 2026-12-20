@@ -579,7 +579,6 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
       ),
 
     listPlatforms: Effect.fn("AguiBridge.listPlatforms")(function* () {
-      yield* ensureDaemon();
       return yield* requestJson<{ readonly platforms: ReadonlyArray<Record<string, unknown>> }>(
         "GET",
         "/api/platforms",

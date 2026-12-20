@@ -94,6 +94,9 @@ describe("AguiBridge.ensureDaemon", () => {
         ),
       );
 
+      yield* bridge.listPlatforms();
+      expect(bootCalls).toBe(0);
+
       const ok = yield* bridge.ensureDaemon();
       expect(ok).toBe(true);
       expect(bootCalls).toBe(1);
