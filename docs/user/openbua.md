@@ -19,6 +19,12 @@ After updating an older desktop service, restart it when your sessions are idle.
 
 If the desktop is visible but Workflows cannot connect, check the pinned tab. A running desktop may have launched regular Chrome without OpenBUA. Save your work before restarting the desktop. If the service itself is unreachable, check `pnpm run agui:health`. Personal Chrome pairing works independently of that service.
 
+To resume a long task, ask the bot to check its journal and recover the original wording from the linked chat. Verify uncertain actions on the site before repeating them.
+
+- `node openbua.mjs memory find KEYWORD` shows up to eight recent matches from your messages. Use `node openbua.mjs memory get ID` for the original text. If the result includes a numeric `nextOffset`, pass it after the ID for the next part.
+- `node openbua.mjs memory log "Reviewed item 7, waiting for confirmation"` adds a checkpoint to the bot's local Markdown journal. Keep secrets out of checkpoints. Use `node openbua.mjs memory read` with an optional keyword to review saved progress.
+- `node openbua.mjs memory clear` deletes this bot's journal. It leaves the linked chat searchable. Deleting the bot also removes its journal.
+
 From the bot's workspace, `node openbua.mjs start` and `node openbua.mjs stop` control its mini-desktop. Use `node openbua.mjs catalog` to see browser tools, `node openbua.mjs list_browser_tabs` to check the connection, or `node openbua.mjs --mcp` for a stdio MCP client.
 
 ## Check what the bot can see
