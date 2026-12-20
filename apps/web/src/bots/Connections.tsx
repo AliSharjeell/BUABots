@@ -102,7 +102,12 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
         });
     };
     read();
-    const timer = form === "settings" ? window.setInterval(read, 4000) : undefined;
+    const timer =
+      form === "settings"
+        ? window.setInterval(() => {
+            if (!document.hidden) read();
+          }, 4000)
+        : undefined;
     return () => {
       ac.abort();
       window.clearInterval(timer);

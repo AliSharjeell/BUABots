@@ -84,9 +84,14 @@ export function MiniDesktopPreview({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls running mini-desktop telemetry (RSS, display, human_needed) while active
   useEffect(() => {
     if (!isRunning) return;
+    let pending = false;
     const timer = window.setInterval(() => {
-      void refreshBotDesktop(bot.id);
-    }, 5000);
+      if (document.hidden || pending) return;
+      pending = true;
+      void refreshBotDesktop(bot.id).finally(() => {
+        pending = false;
+      });
+    }, 15000);
     return () => window.clearInterval(timer);
   }, [bot.id, isRunning, refreshBotDesktop]);
 
