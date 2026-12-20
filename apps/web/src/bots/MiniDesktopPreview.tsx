@@ -56,7 +56,9 @@ export function MiniDesktopPreview({
   const desktop = bot.liveDesktop;
   const isRunning = desktop !== null;
   const novncUrl = buildLiveNovncUrl(desktop?.novnc_url, desktop?.novnc_port);
-  const osPlatform = desktop?.os_platform ?? bot.desktop.osPlatform ?? "linux";
+  const osPlatform = isRunning
+    ? (desktop.os_platform ?? "linux")
+    : (bot.desktop.osPlatform ?? "linux");
   const osLabel =
     osPlatform === "macos-wsm"
       ? "macOS · WSM"
