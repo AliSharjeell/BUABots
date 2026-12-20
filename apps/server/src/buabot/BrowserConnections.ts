@@ -32,9 +32,12 @@ export const makeConnections = Effect.fn("BrowserConnections.make")(function* ()
   };
   yield* Scope.addFinalizer(
     scope,
-    Effect.promise(async () => {
+    Effect.gen(function* () {
       for (const id of phones.keys()) unlink(id);
-      await Promise.all([...windows.keys()].map(disconnect));
+      yield* Effect.forEach([...windows.keys()], (id) => Effect.promise(() => disconnect(id)), {
+        concurrency: 4,
+        discard: true,
+      });
     }),
   );
 

@@ -117,9 +117,7 @@ export interface AguiBridgeHandle {
     serial: string,
     maxWidth?: number,
   ) => Effect.Effect<Uint8Array | null>;
-  readonly listSimulators: (
-    name: string,
-  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly listSimulators: (name: string) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
   readonly bootSimulator: (
     name: string,
     device: string,
@@ -129,10 +127,7 @@ export interface AguiBridgeHandle {
     udid: string,
     maxWidth?: number,
   ) => Effect.Effect<Uint8Array | null>;
-  readonly iosUsbScreenshot: (
-    udid: string,
-    maxWidth?: number,
-  ) => Effect.Effect<Uint8Array | null>;
+  readonly iosUsbScreenshot: (udid: string, maxWidth?: number) => Effect.Effect<Uint8Array | null>;
   readonly iosUsbOpen: (
     udid: string,
     bundleId: string,
@@ -579,35 +574,39 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
       return yield* requestJson<Record<string, unknown>>("GET", `/api/devices${suffix}`);
     }),
 
-    createLightweightAndroidAvd: Effect.fn("AguiBridge.createLightweightAndroidAvd")(function* (
-      input?: { readonly name?: string; readonly ramMb?: number },
-    ) {
-      yield* ensureDaemon();
-      const url = `${baseUrl}/api/devices/android/create-lightweight`;
-      const encoded = yield* stringifyJson({
-        ...(input?.name ? { name: input.name } : {}),
-        ...(input?.ramMb !== undefined ? { ram_mb: input.ramMb } : {}),
-      });
-      const req = HttpClientRequest.bodyText(HttpClientRequest.post(url), encoded, "application/json");
-      const maybeRes = yield* client.execute(req).pipe(
-        Effect.timeoutOption(Duration.minutes(10)),
-        Effect.orElseSucceed(() => Option.none()),
-      );
-      if (Option.isNone(maybeRes)) {
-        return { ok: false, status: 504, data: null, error: "Android AVD download timed out" };
-      }
-      const res = maybeRes.value;
-      const text = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
-      const parsed = text.length > 0 ? ((yield* parseJsonOrNull(text)) ?? { raw: text }) : null;
-      if (res.status < 200 || res.status >= 300) {
-        const detail =
-          typeof parsed === "object" && parsed !== null && "detail" in parsed
-            ? String((parsed as { detail: unknown }).detail)
-            : text || `HTTP ${res.status}`;
-        return { ok: false, status: res.status, data: null, error: detail };
-      }
-      return { ok: true, status: res.status, data: parsed as Record<string, unknown> };
-    }),
+    createLightweightAndroidAvd: Effect.fn("AguiBridge.createLightweightAndroidAvd")(
+      function* (input?: { readonly name?: string; readonly ramMb?: number }) {
+        yield* ensureDaemon();
+        const url = `${baseUrl}/api/devices/android/create-lightweight`;
+        const encoded = yield* stringifyJson({
+          ...(input?.name ? { name: input.name } : {}),
+          ...(input?.ramMb !== undefined ? { ram_mb: input.ramMb } : {}),
+        });
+        const req = HttpClientRequest.bodyText(
+          HttpClientRequest.post(url),
+          encoded,
+          "application/json",
+        );
+        const maybeRes = yield* client.execute(req).pipe(
+          Effect.timeoutOption(Duration.minutes(10)),
+          Effect.orElseSucceed(() => Option.none()),
+        );
+        if (Option.isNone(maybeRes)) {
+          return { ok: false, status: 504, data: null, error: "Android AVD download timed out" };
+        }
+        const res = maybeRes.value;
+        const text = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
+        const parsed = text.length > 0 ? ((yield* parseJsonOrNull(text)) ?? { raw: text }) : null;
+        if (res.status < 200 || res.status >= 300) {
+          const detail =
+            typeof parsed === "object" && parsed !== null && "detail" in parsed
+              ? String((parsed as { detail: unknown }).detail)
+              : text || `HTTP ${res.status}`;
+          return { ok: false, status: res.status, data: null, error: detail };
+        }
+        return { ok: true, status: res.status, data: parsed as Record<string, unknown> };
+      },
+    ),
 
     bootAndroidAvd: (avdName, ramMb = 1536) =>
       requestJson<Record<string, unknown>>("POST", "/api/devices/android/boot", {

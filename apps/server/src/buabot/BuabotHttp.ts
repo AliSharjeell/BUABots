@@ -305,7 +305,8 @@ export const layer = Layer.unwrap(
       }
       if (method === "POST" && subPath === "/devices/android/boot") {
         const body = yield* readJsonBody(request);
-        const avdName = typeof body.avdName === "string" ? body.avdName : String(body.avd_name ?? "");
+        const avdName =
+          typeof body.avdName === "string" ? body.avdName : String(body.avd_name ?? "");
         const res = yield* agui.bootAndroidAvd(
           avdName,
           typeof body.ramMb === "number" ? body.ramMb : 1536,
@@ -334,11 +335,17 @@ export const layer = Layer.unwrap(
         if (method === "GET" && action === "state") {
           const q = url.searchParams.get("query") ?? undefined;
           const res = yield* agui.androidState(serial, q);
-          return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+          return jsonResponse(
+            res.data ?? { ok: res.ok, error: res.error },
+            res.ok ? 200 : res.status,
+          );
         }
         if (method === "POST" && action === "stop") {
           const res = yield* agui.stopAndroidDevice(serial);
-          return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+          return jsonResponse(
+            res.data ?? { ok: res.ok, error: res.error },
+            res.ok ? 200 : res.status,
+          );
         }
         if (method === "POST" && action === "tap") {
           const body = yield* readJsonBody(request);
@@ -347,7 +354,10 @@ export const layer = Layer.unwrap(
             ...(typeof body.x === "number" ? { x: body.x } : {}),
             ...(typeof body.y === "number" ? { y: body.y } : {}),
           });
-          return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+          return jsonResponse(
+            res.data ?? { ok: res.ok, error: res.error },
+            res.ok ? 200 : res.status,
+          );
         }
         if (method === "POST" && action === "type") {
           const body = yield* readJsonBody(request);
@@ -356,7 +366,10 @@ export const layer = Layer.unwrap(
             typeof body.text === "string" ? body.text : "",
             body.enter === true,
           );
-          return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+          return jsonResponse(
+            res.data ?? { ok: res.ok, error: res.error },
+            res.ok ? 200 : res.status,
+          );
         }
         if (method === "POST" && action === "key") {
           const body = yield* readJsonBody(request);
@@ -364,7 +377,10 @@ export const layer = Layer.unwrap(
             serial,
             typeof body.key === "string" ? body.key : "home",
           );
-          return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+          return jsonResponse(
+            res.data ?? { ok: res.ok, error: res.error },
+            res.ok ? 200 : res.status,
+          );
         }
         if (method === "POST" && action === "open") {
           const body = yield* readJsonBody(request);
@@ -372,7 +388,10 @@ export const layer = Layer.unwrap(
             serial,
             typeof body.target === "string" ? body.target : String(body.app ?? body.url ?? ""),
           );
-          return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+          return jsonResponse(
+            res.data ?? { ok: res.ok, error: res.error },
+            res.ok ? 200 : res.status,
+          );
         }
       }
       const iosUsbMatch = subPath.match(/^\/devices\/ios-usb\/([^/]+)\/([a-z-]+)$/);
@@ -395,9 +414,14 @@ export const layer = Layer.unwrap(
           const body = yield* readJsonBody(request);
           const res = yield* agui.iosUsbOpen(
             udid,
-            typeof body.bundleId === "string" ? body.bundleId : String(body.bundle_id ?? body.app ?? ""),
+            typeof body.bundleId === "string"
+              ? body.bundleId
+              : String(body.bundle_id ?? body.app ?? ""),
           );
-          return jsonResponse(res.data ?? { ok: res.ok, error: res.error }, res.ok ? 200 : res.status);
+          return jsonResponse(
+            res.data ?? { ok: res.ok, error: res.error },
+            res.ok ? 200 : res.status,
+          );
         }
       }
       if (method === "GET" && subPath === "/agui/guis") {
@@ -676,14 +700,10 @@ export const layer = Layer.unwrap(
           // Stop the old session when the bot switched OS platforms (e.g. linux -> macos-wsm).
           yield* agui.stopGui(bot.desktop.sessionName);
         }
-        const sshHost =
-          typeof body.sshHost === "string" ? body.sshHost : bot.desktop.sshHost;
-        const sshPort =
-          typeof body.sshPort === "number" ? body.sshPort : bot.desktop.sshPort;
-        const sshUser =
-          typeof body.sshUser === "string" ? body.sshUser : bot.desktop.sshUser;
-        const sshKey =
-          typeof body.sshKey === "string" ? body.sshKey : bot.desktop.sshKey;
+        const sshHost = typeof body.sshHost === "string" ? body.sshHost : bot.desktop.sshHost;
+        const sshPort = typeof body.sshPort === "number" ? body.sshPort : bot.desktop.sshPort;
+        const sshUser = typeof body.sshUser === "string" ? body.sshUser : bot.desktop.sshUser;
+        const sshKey = typeof body.sshKey === "string" ? body.sshKey : bot.desktop.sshKey;
         const spawned = yield* agui.spawnGui({
           name: bot.desktop.sessionName,
           agentId: bot.id,
