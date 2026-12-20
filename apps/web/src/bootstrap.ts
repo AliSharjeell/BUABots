@@ -3,6 +3,13 @@ import { chunkLoadState, handleChunkLoadErrors } from "./lib/chunkReloadGuard";
 
 handleChunkLoadErrors();
 
+// Safari has no Symbol.dispose, so a lowered `using` finds no disposer there and throws.
+for (const name of ["dispose", "asyncDispose"] as const) {
+  if (!(name in Symbol)) {
+    Object.defineProperty(Symbol, name, { value: Symbol.for(`Symbol.${name}`) });
+  }
+}
+
 if (typeof document !== "undefined" && typeof window !== "undefined") {
   if (window.desktopBridge !== undefined) {
     document.documentElement.dataset.buabotGlass = "true";
