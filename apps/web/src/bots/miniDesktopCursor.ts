@@ -323,7 +323,7 @@ export class MiniDesktopCursorController {
     }
     const token = ++this.moveToken;
 
-    if (dist < 4) {
+    if (dist < 4 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       this.x = target.x;
       this.y = target.y;
       this.pointerWrap.style.transform = `translate3d(${target.x}px, ${target.y}px, 0)`;
@@ -331,7 +331,7 @@ export class MiniDesktopCursorController {
     }
 
     const duration =
-      options.durationMs ?? Math.round(Math.max(150, Math.min(440, 120 + dist * 0.42)));
+      options.durationMs ?? Math.round(Math.max(72, Math.min(175, 55 + dist * 0.14)));
 
     const midX = (startX + target.x) / 2;
     const midY = (startY + target.y) / 2;
@@ -350,7 +350,7 @@ export class MiniDesktopCursorController {
           resolve();
           return;
         }
-        const rawT = Math.min(1, (now - startTime) / duration);
+        const rawT = Math.max(0, Math.min(1, (now - startTime) / duration));
         const t = 1 - Math.pow(1 - rawT, 3);
         const inv = 1 - t;
         const curX = inv * inv * startX + 2 * inv * t * ctrlX + t * t * target.x;
@@ -470,7 +470,11 @@ export class MiniDesktopCursorController {
 
   public async animateClick(
     point: CursorPoint,
-    options: { readonly clickCount?: number; readonly shiftKey?: boolean; readonly label?: string } = {},
+    options: {
+      readonly clickCount?: number;
+      readonly shiftKey?: boolean;
+      readonly label?: string;
+    } = {},
   ): Promise<void> {
     const clickCount = Math.max(1, options.clickCount ?? 1);
     const accent = options.shiftKey ? "#a855f7" : "#007AFF";
@@ -493,7 +497,12 @@ export class MiniDesktopCursorController {
 
   public async animateScroll(
     direction: "up" | "down" | "top" | "bottom" | "element",
-    options: { readonly x?: number; readonly y?: number; readonly label?: string; readonly atBoundary?: boolean } = {},
+    options: {
+      readonly x?: number;
+      readonly y?: number;
+      readonly label?: string;
+      readonly atBoundary?: boolean;
+    } = {},
   ): Promise<void> {
     const { width, height } = this.getStageSize();
     const targetX = options.x ?? Math.round(width * 0.52);
@@ -501,7 +510,7 @@ export class MiniDesktopCursorController {
     const isUp = direction === "up" || direction === "top";
     const accent = isUp ? "#38bdf8" : "#6366f1";
 
-    await this.moveTo(targetX, targetY, { durationMs: 210, trailColor: accent });
+    await this.moveTo(targetX, targetY, { durationMs: 105, trailColor: accent });
 
     if (this.cursorImg) {
       const nudge = isUp ? -10 : 10;
