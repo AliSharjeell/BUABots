@@ -19,6 +19,8 @@ describe("workspace browser", () => {
       calls.push(command);
       if (req.headers["x-bot-access"] !== "fixture")
         return res.end(JSON.stringify({ error: "Missing key" }));
+      if (command.name === "snapshot")
+        return res.end(JSON.stringify({ value: { frame: "data:image/jpeg;base64,/9j/2Q==" } }));
       if (command.name === "click_element")
         return res.end(JSON.stringify({ error: "lost connection" }));
       const control = {
@@ -35,6 +37,15 @@ describe("workspace browser", () => {
         controls: [control],
         visibleTextMatches: [control],
       };
+      if (command.name === "fill_form_fields" && command.observe)
+        return res.end(
+          JSON.stringify({
+            content: [
+              { type: "text", text: "Verified" },
+              { type: "text", text: JSON.stringify(page) },
+            ],
+          }),
+        );
       res.end(
         JSON.stringify({
           value: [
@@ -71,6 +82,23 @@ describe("workspace browser", () => {
         "inspect_page_controls",
       ]);
       expect(calls[1]?.params).toEqual({ refId: "af_103" });
+      const note = 'Hi "Alex" — I’m interested!\nLine two & $5';
+      const filled = await run("fill", "af_99", note);
+      expect(filled.stdout).toContain("Verified");
+      expect(filled.stdout).toContain("Invite profile owner");
+      expect(calls).toHaveLength(4);
+      expect(calls[3]?.params).toEqual({
+        assignments: [{ refId: "af_99", value: note, pressEnter: false }],
+        pressEnter: false,
+      });
+      const shot = await run("shot", "720");
+      const path = shot.stdout.trim().split("viewer: ")[1]!;
+      expect(calls[4]?.params).toEqual({ height: 720 });
+      expect((await NodeFSP.readFile(path)).toString("hex")).toBe("ffd8ffd9");
+      await NodeFSP.unlink(path);
+      await NodeFSP.rmdir(NodePath.dirname(path));
+      await expect(run("shot", "1080")).rejects.toMatchObject({ code: 1 });
+      expect(calls).toHaveLength(5);
     } finally {
       server.close();
       await NodeFSP.rm(dir, { recursive: true, force: true });
