@@ -39,13 +39,13 @@ export function BotDevicesPanel({ bot }: { readonly bot: BotRecord }) {
   const isMacSession =
     bot.desktop.osPlatform === "macos-wsm" || bot.desktop.osPlatform === "macos-native";
 
+  const sessionScope = isMacSession && bot.liveDesktop ? bot.desktop.sessionName : undefined;
+
   const scanDevices = async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await buabotApi.listDevices(
-        isMacSession && bot.liveDesktop ? bot.desktop.sessionName : undefined,
-      );
+      const res = await buabotApi.listDevices(sessionScope);
       setDevices(res.devices ?? []);
       setHarnesses(res.harnesses ?? null);
       setIosUsbHint(res.ios_usb?.installed ? null : (res.ios_usb?.install_hint ?? null));
@@ -58,9 +58,23 @@ export function BotDevicesPanel({ bot }: { readonly bot: BotRecord }) {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scan attached Android/iOS devices when the Devices panel opens
   useEffect(() => {
-    void scanDevices();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bot.id, bot.liveDesktop?.name]);
+    let active = true;
+    void buabotApi
+      .listDevices(sessionScope)
+      .then((res) => {
+        if (!active) return;
+        setDevices(res.devices ?? []);
+        setHarnesses(res.harnesses ?? null);
+        setIosUsbHint(res.ios_usb?.installed ? null : (res.ios_usb?.install_hint ?? null));
+        setError(null);
+      })
+      .catch((err: unknown) => {
+        if (active) setError(err instanceof Error ? err.message : String(err));
+      });
+    return () => {
+      active = false;
+    };
+  }, [sessionScope]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- poll 480p mobile frame only while a device preview is actively open and tab is visible
   useEffect(() => {
@@ -264,11 +278,11 @@ export function BotDevicesPanel({ bot }: { readonly bot: BotRecord }) {
                     <span className="rounded bg-muted px-1 py-0.5 font-mono text-3xs text-muted-foreground">
                       {d.platform === "ios"
                         ? d.kind === "physical"
-                          ? "iPhone USB"
-                          : "iOS Sim"
+                          ? gt("iPhone USB")
+                          : gt("iOS Sim")
                         : d.kind === "physical"
-                          ? "Android USB"
-                          : "Android AVD"}
+                          ? gt("Android USB")
+                          : gt("Android AVD")}
                     </span>
                   </div>
                   <div className="font-mono text-3xs text-muted-foreground">

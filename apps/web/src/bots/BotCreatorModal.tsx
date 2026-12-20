@@ -23,15 +23,11 @@ import {
   type DesktopPlatformInfo,
 } from "./types";
 
-const OS_OPTIONS: ReadonlyArray<{
-  readonly id: BotDesktopOs;
-  readonly label: string;
-  readonly subtitle: string;
-}> = [
-  { id: "linux", label: "Linux (WSL2 / X11)", subtitle: "Fastest · OpenBUA + Linux apps" },
-  { id: "macos-wsm", label: "macOS (WSM)", subtitle: "Xcode, iOS Simulator & Mac apps on Windows" },
-  { id: "macos-native", label: "Native macOS", subtitle: "Local Mac or SSH Mac · Xcode & iOS" },
-  { id: "windows-wacos", label: "Windows + WacOS", subtitle: "Liquid Glass macOS shell on Windows 11" },
+const OS_IDS: ReadonlyArray<BotDesktopOs> = [
+  "linux",
+  "macos-wsm",
+  "macos-native",
+  "windows-wacos",
 ];
 
 const COLOR_SWATCHES = [
@@ -127,6 +123,9 @@ function BotCreatorForm({
   const [lite, setLite] = useState(editingBot?.desktop.lite ?? false);
   const [autoStart, setAutoStart] = useState(editingBot?.desktop.autoStart ?? true);
 
+  const [previewState, setPreviewState] = useState<BotAvatarState>("idle");
+  const [tab, setTab] = useState<"gallery" | "json" | "desktop">("gallery");
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads live OS backend availability (Linux, WSM, Native macOS, WacOS) when opening the Desktop tab
   useEffect(() => {
     if (tab !== "desktop") return;
@@ -143,9 +142,6 @@ function BotCreatorForm({
       active = false;
     };
   }, [tab]);
-
-  const [previewState, setPreviewState] = useState<BotAvatarState>("idle");
-  const [tab, setTab] = useState<"gallery" | "json" | "desktop">("gallery");
   const [jsonDraft, setJsonDraft] = useState(() =>
     JSON.stringify(resolveAvatarDefinition(editingBot?.avatar ?? defaultAvatarConfig()), null, 2),
   );
@@ -569,7 +565,31 @@ function BotCreatorForm({
                     <T>Computer OS / Runtime</T>
                   </span>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {OS_OPTIONS.map((opt) => {
+                    {OS_IDS.map((osId) => {
+                      const opt =
+                        osId === "linux"
+                          ? {
+                              id: osId,
+                              label: gt("Linux (WSL2 / X11)"),
+                              subtitle: gt("Fastest · OpenBUA + Linux apps"),
+                            }
+                          : osId === "macos-wsm"
+                            ? {
+                                id: osId,
+                                label: gt("macOS (WSM)"),
+                                subtitle: gt("Xcode, iOS Simulator & Mac apps on Windows"),
+                              }
+                            : osId === "macos-native"
+                              ? {
+                                  id: osId,
+                                  label: gt("Native macOS"),
+                                  subtitle: gt("Local Mac or SSH Mac · Xcode & iOS"),
+                                }
+                              : {
+                                  id: osId,
+                                  label: gt("Windows + WacOS"),
+                                  subtitle: gt("Liquid Glass macOS shell on Windows 11"),
+                                };
                       const info = platforms.find((p) => p.id === opt.id);
                       const selected = osPlatform === opt.id;
                       const badge = info
