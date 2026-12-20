@@ -83,4 +83,42 @@ describe("BuabotStore", () => {
       expect(yield* reloadedStore.get(created.id)).toBeNull();
     }).pipe(Effect.provide(TestLayer)),
   );
+
+  it.effect("persists macOS WSM osPlatform and bound mobile device instructions in AGENTS.md", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "buabot-macos-test-" });
+      const store = yield* makeBuabotStore(tempDir);
+
+      const created = yield* store.create({
+        name: "iOS QA",
+        role: "Mobile & macOS Tester",
+        avatar: { presetId: "robot", color: "#06b6d4", material: "glass", depth: 7, mood: "happy" },
+        desktop: {
+          osPlatform: "macos-wsm",
+          sshHost: "127.0.0.1",
+          sshPort: 2222,
+          sshUser: "wsm",
+          deviceTarget: {
+            id: "emulator-5554",
+            platform: "android",
+            kind: "emulator",
+            name: "buabot lite android",
+            serial: "emulator-5554",
+            harness: "adb-uiautomator",
+          },
+        },
+      });
+
+      expect(created.desktop.osPlatform).toBe("macos-wsm");
+      expect(created.desktop.sshPort).toBe(2222);
+      expect(created.desktop.deviceTarget?.serial).toBe("emulator-5554");
+
+      const guide = yield* fs.readFileString(`${created.workspacePath}/AGENTS.md`);
+      expect(guide).toContain("macOS & iOS App Testing");
+      expect(guide).toContain("macOS (WSM on Windows)");
+      expect(guide).toContain("Bound Mobile Device");
+      expect(guide).toContain("agui device-state emulator-5554");
+    }).pipe(Effect.provide(TestLayer)),
+  );
 });
