@@ -123,6 +123,55 @@ export const makeConnections = Effect.fn("BrowserConnections.make")(function* ()
     unlink,
     connectPhone,
     ask,
+    recall: Effect.fn("BrowserConnections.recall")(function* (bot: BotRecord, params: unknown) {
+      if (!bot.linkedThreadId || !bot.linkedProjectId) return { error: "No linked bot chat." };
+      const threadId = ThreadId.make(bot.linkedThreadId);
+      const shell = yield* threads.getThreadShell(threadId);
+      if (!shell || shell.deletedAt !== null || shell.projectId !== bot.linkedProjectId)
+        return { error: "Bot chat unavailable." };
+      const { messages } = yield* threads.getThreadRecords(threadId, ["messages"]);
+      const requests = messages.filter(
+        (m) =>
+          m.role === "user" &&
+          m.threadId === threadId &&
+          !m.notification &&
+          !m.workflowScript &&
+          !m.senderThreadId &&
+          !m.idleCompaction &&
+          m.text,
+      );
+      const input = params && typeof params === "object" ? params : {};
+      if ("id" in input) {
+        const found = requests.find((m) => m.id === input.id);
+        if (!found) return { error: "Message not found in this chat." };
+        const offset =
+          "offset" in input &&
+          typeof input.offset === "number" &&
+          Number.isSafeInteger(input.offset) &&
+          input.offset >= 0
+            ? input.offset
+            : 0;
+        return {
+          value: {
+            id: found.id,
+            text: found.text.slice(offset, offset + 6000),
+            nextOffset: found.text.length > offset + 6000 ? offset + 6000 : null,
+          },
+        };
+      }
+      const query =
+        "query" in input && typeof input.query === "string" ? input.query.toLowerCase() : "";
+      const matches = requests.toReversed().filter((m) => m.text.toLowerCase().includes(query));
+      return {
+        value: {
+          total: matches.length,
+          matches: matches.slice(0, 8).map((m) => {
+            const start = Math.max(0, m.text.toLowerCase().indexOf(query) - 80);
+            return { id: m.id, length: m.text.length, excerpt: m.text.slice(start, start + 320) };
+          }),
+        },
+      };
+    }),
     disconnect: (id: string) => Effect.promise(() => disconnect(id)),
     status: (id: string) => {
       const phone = phones.get(id);

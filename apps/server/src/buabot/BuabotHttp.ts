@@ -515,6 +515,13 @@ export const layer = Layer.unwrap(
           return jsonResponse({ error: "Invalid workspace" }, 403);
         const { name, params, observe } = yield* readJsonBody(request);
         if (typeof name !== "string") return jsonResponse({ error: "Missing tool" }, 400);
+        if (name === "recall") {
+          return jsonResponse(
+            yield* connections
+              .recall(bot, params)
+              .pipe(Effect.orElseSucceed(() => ({ error: "Unable to read this bot's chat." }))),
+          );
+        }
         if (name === "snapshot") {
           const height =
             params && typeof params === "object" && "height" in params && params.height === 720
