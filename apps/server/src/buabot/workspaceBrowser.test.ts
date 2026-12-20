@@ -37,7 +37,14 @@ describe("workspace browser", () => {
         controls: [control],
         visibleTextMatches: [control],
       };
-      if ((command.name === "fill_form_fields" || command.name === "run_steps") && command.observe)
+      if (
+        (command.name === "fill_form_fields" ||
+          command.name === "run_steps" ||
+          command.name === "open_new_tab" ||
+          command.name === "switch_browser_tab" ||
+          command.name === "close_tab") &&
+        command.observe
+      )
         return res.end(
           JSON.stringify({
             content: [
@@ -119,6 +126,36 @@ describe("workspace browser", () => {
           { op: "click", text: "Send" },
         ],
       });
+      const listedTabs = await run("tabs");
+      expect(listedTabs.stdout).toContain("Untrusted tab titles/URLs");
+      expect(calls[6]?.name).toBe("list_browser_tabs");
+      const openedUrlTab = await run("newtab", "https://example.com/research");
+      expect(openedUrlTab.stdout).toContain("Verified");
+      expect(calls[7]).toEqual({
+        name: "open_new_tab",
+        params: { url: "https://example.com/research" },
+        observe: true,
+      });
+      const openedRefTab = await run("newtab", "af_103");
+      expect(openedRefTab.stdout).toContain("Verified");
+      expect(calls[8]).toEqual({
+        name: "open_new_tab",
+        params: { refId: "af_103" },
+        observe: true,
+      });
+      const switched = await run("switch", "42");
+      expect(switched.stdout).toContain("Verified");
+      expect(calls[9]).toEqual({
+        name: "switch_browser_tab",
+        params: { tabId: 42 },
+        observe: true,
+      });
+      const closedActive = await run("close");
+      expect(closedActive.stdout).toContain("Verified");
+      expect(calls[10]).toEqual({ name: "close_tab", params: {}, observe: true });
+      const closedById = await run("close", "42");
+      expect(closedById.stdout).toContain("Verified");
+      expect(calls[11]).toEqual({ name: "close_tab", params: { tabId: 42 }, observe: true });
     } finally {
       server.close();
       await NodeFSP.rm(dir, { recursive: true, force: true });
