@@ -359,8 +359,41 @@ export const layer = Layer.unwrap(
       if (rest === "/browser/agent" && method === "POST") {
         if (!store.canDrive(botId, request.headers["x-bot-access"]))
           return jsonResponse({ error: "Invalid workspace" }, 403);
-        const { name, params } = yield* readJsonBody(request);
+        const { name, params, observe } = yield* readJsonBody(request);
         if (typeof name !== "string") return jsonResponse({ error: "Missing tool" }, 400);
+        if (name === "snapshot") {
+          const height =
+            params && typeof params === "object" && "height" in params && params.height === 720
+              ? 720
+              : 480;
+          if (connections.status(botId).personal) {
+            return jsonResponse(
+              yield* connections.call(bot, agui, { op: "preview", args: { params: { height } } }),
+            );
+          }
+          const session = yield* agui.getGui(bot.desktop.sessionName);
+          if (!session) return jsonResponse({ error: "Start the mini-desktop first." }, 404);
+          if (session.human_needed || (session.lease?.agent_id && session.lease.agent_id !== botId))
+            return jsonResponse(
+              { error: "Desktop unavailable during handoff or another lease." },
+              409,
+            );
+          const width = Math.max(
+            1,
+            Math.min(
+              1280,
+              Math.floor(
+                (height * (session.width || bot.desktop.width)) /
+                  (session.height || bot.desktop.height),
+              ),
+            ),
+          );
+          const bytes = yield* agui.screenshot(bot.desktop.sessionName, width, "jpeg");
+          if (!bytes) return jsonResponse({ error: "No desktop frame available." }, 503);
+          return jsonResponse({
+            value: { frame: "data:image/jpeg;base64," + Buffer.from(bytes).toString("base64") },
+          });
+        }
         if (name === "start" || name === "stop") {
           const current = yield* agui.getGui(bot.desktop.sessionName);
           if (current?.lease?.agent_id && current.lease.agent_id !== bot.id)
@@ -387,8 +420,14 @@ export const layer = Layer.unwrap(
             ? { op: "workflow", args: { name: "read" } }
             : name === "catalog"
               ? { op: "catalog" }
-              : { op: "tool", args: { name, params } };
-        return jsonResponse(yield* connections.call(bot, agui, call));
+              : { op: "tool", args: { name, params, observe: observe === true } };
+        const reply = yield* connections.call(bot, agui, call);
+        // Direct scripts sometimes expect an MCP envelope. Keep the legacy value for installed helpers.
+        return jsonResponse(
+          call.op === "tool" && Array.isArray(reply.value) && observe === undefined
+            ? { ...reply, content: reply.value }
+            : reply,
+        );
       }
       if (rest === "/connections" && method === "POST") {
         const body = yield* readJsonBody(request);

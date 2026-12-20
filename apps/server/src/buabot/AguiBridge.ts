@@ -172,7 +172,11 @@ export interface AguiBridgeHandle {
   ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
   readonly resumeHuman: (name: string) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
   readonly syncBack: (name: string) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
-  readonly screenshot: (name: string, maxWidth?: number) => Effect.Effect<Uint8Array | null>;
+  readonly screenshot: (
+    name: string,
+    maxWidth?: number,
+    format?: "png" | "jpeg",
+  ) => Effect.Effect<Uint8Array | null>;
 }
 
 export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl?: string) {
@@ -487,9 +491,13 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
         `/api/guis/${encodeURIComponent(name)}/sync-back`,
       ),
 
-    screenshot: Effect.fn("AguiBridge.screenshot")(function* (name: string, maxWidth = 960) {
+    screenshot: Effect.fn("AguiBridge.screenshot")(function* (
+      name: string,
+      maxWidth = 960,
+      format: "png" | "jpeg" = "png",
+    ) {
       const req = HttpClientRequest.get(
-        `${baseUrl}/api/guis/${encodeURIComponent(name)}/screenshot?fmt=png&max_width=${maxWidth}`,
+        `${baseUrl}/api/guis/${encodeURIComponent(name)}/screenshot?fmt=${format}&max_width=${maxWidth}&quality=72`,
       );
       const maybeRes = yield* client.execute(req).pipe(
         Effect.timeoutOption(Duration.seconds(15)),
