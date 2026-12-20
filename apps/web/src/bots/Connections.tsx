@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useGT } from "gt-react";
-import { GlobeIcon, Settings2Icon, RadioIcon } from "lucide-react";
+import { GlobeIcon, Settings2Icon, RadioIcon, SmartphoneIcon } from "lucide-react";
 import { apiJson, type BotRecord } from "./types";
+import { BotDevicesPanel } from "./BotDevicesPanel";
 import { MiniDesktopPreview } from "./MiniDesktopPreview";
 
 type LinkState = { personal?: boolean; phone?: string; challenge?: string };
@@ -78,7 +79,7 @@ function ChromePreview({ id }: { id: string }) {
 export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: boolean }) {
   const gt = useGT();
   const [links, setLinks] = useState<LinkState>({});
-  const [form, setForm] = useState<"settings" | "record" | null>(null);
+  const [form, setForm] = useState<"settings" | "record" | "devices" | null>(null);
   const [code, setCode] = useState(""),
     [key, setKey] = useState(""),
     [goal, setGoal] = useState(""),
@@ -156,6 +157,13 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
           <RadioIcon className="size-3.5" />
           {record.recording ? gt("Recording") : gt("Workflows")}
         </button>
+        <button
+          className={button}
+          onClick={() => setForm(form === "devices" ? null : "devices")}
+        >
+          <SmartphoneIcon className="size-3.5" />
+          {bot.desktop.deviceTarget ? bot.desktop.deviceTarget.name : gt("Devices")}
+        </button>
         <button className={button} onClick={() => setForm(form === "settings" ? null : "settings")}>
           <Settings2Icon className="size-3.5" />
           {gt("Connections")}
@@ -166,7 +174,9 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
           disabled={busy}
           className="max-h-[55%] shrink-0 space-y-3 overflow-auto border-b border-border bg-muted/20 p-4 text-xs"
         >
-          {form === "settings" ? (
+          {form === "devices" ? (
+            <BotDevicesPanel bot={bot} />
+          ) : form === "settings" ? (
             <>
               <strong>{gt("Use signed-in Chrome")}</strong>
               <p className="text-muted-foreground">
