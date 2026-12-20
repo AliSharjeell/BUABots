@@ -364,4 +364,9 @@ export const buabotApi = {
       `/bots/${encodeURIComponent(botId)}/desktop/simulators/boot`,
       { method: "POST", body: JSON.stringify({ device }) },
     ),
+
+  launchWsmManager: () =>
+    apiJson<{ readonly ok: boolean; readonly manager?: string }>("/platforms/wsm/launch-manager", {
+      method: "POST",
+    }),
 };

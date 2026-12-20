@@ -362,6 +362,24 @@ export function MiniDesktopPreview({
             {desktopError ? (
               <p className="max-w-xs text-2xs text-destructive">{desktopError}</p>
             ) : null}
+            {bot.desktop.osPlatform === "macos-wsm" && desktopError ? (
+              <button
+                type="button"
+                onClick={() => {
+                  void buabotApi
+                    .launchWsmManager()
+                    .then(() => showNotice(gt`Opened WSM Manager`))
+                    .catch((err) =>
+                      showNotice(
+                        err instanceof Error ? err.message : gt`Could not open WSM Manager`,
+                      ),
+                    );
+                }}
+                className="buabot-glass-pill cursor-pointer rounded-full px-3 py-1 text-2xs font-medium text-foreground transition-colors hover:bg-white/10"
+              >
+                {gt`Open WSM Manager`}
+              </button>
+            ) : null}
             {resources?.mem_available_mb !== undefined && resources?.mem_total_mb !== undefined ? (
               <p className="font-mono text-3xs text-muted-foreground">
                 {`${Math.round(resources.mem_available_mb)}/${Math.round(resources.mem_total_mb)} MiB free`}
