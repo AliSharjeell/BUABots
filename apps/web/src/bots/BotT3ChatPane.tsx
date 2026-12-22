@@ -8,6 +8,7 @@ import { RefreshCwIcon } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
 
 import ChatView from "../components/ChatView";
+import { useComposerDraftStore } from "../composerDraftStore";
 import { newProjectId, newThreadId } from "../lib/utils";
 import {
   NO_PROVIDER_MODEL_SELECTION,
@@ -42,6 +43,8 @@ export function BotT3ChatPane({
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { environments } = useEnvironments();
   const linkBotThread = useBotStore((s) => s.linkBotThread);
+  const pendingPrompt = useBotStore((s) => s.pendingBotPrompts[bot.id] ?? null);
+  const consumePendingBotPrompt = useBotStore((s) => s.consumePendingBotPrompt);
 
   const linkedEnvExists =
     Boolean(bot.linkedEnvironmentId) &&
@@ -84,6 +87,15 @@ export function BotT3ChatPane({
 
   const hasLiveReadyThread =
     localThreadRef !== null || (storedThreadRef !== null && activeThreadShell !== null);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- injects a lead handoff prompt into the bot's chat composer once its server thread is ready
+  useEffect(() => {
+    if (!pendingPrompt || !activeThreadRef || !hasLiveReadyThread) return;
+    const consumed = consumePendingBotPrompt(bot.id);
+    if (consumed) {
+      useComposerDraftStore.getState().setPrompt(activeThreadRef, consumed);
+    }
+  }, [activeThreadRef, bot.id, consumePendingBotPrompt, hasLiveReadyThread, pendingPrompt]);
 
   const needsProvision =
     targetEnvironmentId !== null &&
