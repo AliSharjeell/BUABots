@@ -44,7 +44,6 @@ it("pairs a personal window, switches back and records an example for this bot",
       mood: "neutral",
     },
     desktop: {
-      osPlatform: "windows-native",
       sessionName: "buabot-qa",
       defaultUrl: "",
       width: 1280,
@@ -67,9 +66,6 @@ it("pairs a personal window, switches back and records an example for this bot",
   await click("Connections");
   await click("Get pairing code");
   await expect.element(screen.getByText("Personal Chrome")).toBeVisible();
-  await click("Show paired Chrome");
-  await expect.element(screen.getByRole("button", { name: "Show Windows host" })).toBeVisible();
-  await click("Show Windows host");
   await click("Return to mini-desktop");
   await expect.element(screen.getByText("Isolated desktop")).toBeVisible();
   await click("Workflows");

@@ -90,7 +90,7 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
     [busy, setBusy] = useState(false),
     [answer, setAnswer] = useState("");
   const id = bot.id;
-  const [viewChrome, setViewChrome] = useState(false);
+  const embedded = bot.desktop.osPlatform === "windows-native";
   const [copied, setCopied] = useState(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follow the server's phone pairing session
   useEffect(() => {
@@ -150,7 +150,9 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-xs">
         <GlobeIcon className="size-4" />
-        <strong className="mr-auto">{links.personal ? gt`Personal Chrome` : gt`OpenBUA`}</strong>
+        <strong className="mr-auto">
+          {!embedded && links.personal ? gt`Personal Chrome` : gt`OpenBUA`}
+        </strong>
         <button
           className={button}
           onClick={() => {
@@ -179,45 +181,51 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
             <BotDevicesPanel bot={bot} />
           ) : form === "settings" ? (
             <>
-              <strong>{gt`Use signed-in Chrome`}</strong>
-              <p className="text-muted-foreground">
-                {gt`Paste the code in OpenBUA Settings → MCP on this computer. Each bot gets a separate window. Passwords and cookies stay in Chrome.`}
-              </p>
-              {code && (
-                <div className="flex gap-2">
-                  <input
-                    className={input}
-                    readOnly
-                    type="password"
-                    autoComplete="off"
-                    aria-label={gt`Pairing code`}
-                    value={code}
-                    onFocus={(e) => e.target.select()}
-                    onClick={(e) => e.currentTarget.select()}
-                  />
-                  <button
-                    className={button}
-                    onClick={() =>
-                      void navigator.clipboard
-                        .writeText(code)
-                        .then(() => setCopied(true))
-                        .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-                    }
-                  >
-                    {copied ? gt`Copied` : gt`Copy`}
-                  </button>
-                </div>
+              {embedded ? (
+                <p>{gt`OpenBUA runs inside this bot. Use Take Control to sign in. Your personal Chrome stays separate.`}</p>
+              ) : (
+                <>
+                  <strong>{gt`Use signed-in Chrome`}</strong>
+                  <p className="text-muted-foreground">
+                    {gt`Paste the code in OpenBUA Settings → MCP on this computer. Each bot gets a separate window. Passwords and cookies stay in Chrome.`}
+                  </p>
+                  {code && (
+                    <div className="flex gap-2">
+                      <input
+                        className={input}
+                        readOnly
+                        type="password"
+                        autoComplete="off"
+                        aria-label={gt`Pairing code`}
+                        value={code}
+                        onFocus={(e) => e.target.select()}
+                        onClick={(e) => e.currentTarget.select()}
+                      />
+                      <button
+                        className={button}
+                        onClick={() =>
+                          void navigator.clipboard
+                            .writeText(code)
+                            .then(() => setCopied(true))
+                            .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+                        }
+                      >
+                        {copied ? gt`Copied` : gt`Copy`}
+                      </button>
+                    </div>
+                  )}
+                  <div className="flex gap-2">
+                    <button className={button} onClick={() => act("pair")}>
+                      {links.personal ? gt`Replace pairing` : gt`Get pairing code`}
+                    </button>
+                    {links.personal && (
+                      <button className={button} onClick={() => act("disconnect")}>
+                        {gt`Return to mini-desktop`}
+                      </button>
+                    )}
+                  </div>
+                </>
               )}
-              <div className="flex gap-2">
-                <button className={button} onClick={() => act("pair")}>
-                  {links.personal ? gt`Replace pairing` : gt`Get pairing code`}
-                </button>
-                {links.personal && (
-                  <button className={button} onClick={() => act("disconnect")}>
-                    {gt`Return to mini-desktop`}
-                  </button>
-                )}
-              </div>
               <hr />
               <strong>{gt`WhatsApp agent`}</strong>
               <p>
@@ -333,17 +341,8 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
           )}
         </fieldset>
       )}
-      {links.personal && bot.desktop.osPlatform === "windows-native" && (
-        <button
-          className="self-end px-3 py-1 text-xs"
-          type="button"
-          onClick={() => setViewChrome(!viewChrome)}
-        >
-          {viewChrome ? gt`Show Windows host` : gt`Show paired Chrome`}
-        </button>
-      )}
       <div className="min-h-0 flex-1">
-        {links.personal && (bot.desktop.osPlatform !== "windows-native" || viewChrome) ? (
+        {links.personal && !embedded ? (
           <ChromePreview id={id} />
         ) : (
           <MiniDesktopPreview bot={bot} isResizing={isResizing} />

@@ -210,7 +210,7 @@ function BotCreatorForm({
       osPlatform === "windows-native"
     ) {
       setSubmitError(
-        gt`Stop the running mini-desktop before switching to Windows so it won't keep using memory.`,
+        gt`Stop the running mini-desktop before switching to the private browser so it won't keep using memory.`,
       );
       return;
     }
@@ -574,8 +574,8 @@ function BotCreatorForm({
                           : osId === "windows-native"
                             ? {
                                 id: osId,
-                                label: gt`Windows host`,
-                                subtitle: gt`Current profile · New windows without WSL`,
+                                label: gt`Private browser`,
+                                subtitle: gt`Inside BUABot · No WSL or desktop focus`,
                               }
                             : osId === "macos-wsm"
                               ? {
@@ -643,9 +643,8 @@ function BotCreatorForm({
                   {osPlatform === "windows-native" && (
                     <p className="text-xs text-muted-foreground">
                       <T>
-                        Uses your Windows account, default browser and real pointer. The bot can
-                        bring windows forward. Stop detaches control and leaves windows open. Pair
-                        Chrome for OpenBUA tools.
+                        Opens Chromium inside BUABot with its own saved sign-ins. Use Take Control
+                        to sign in or attach a file from Downloads, Desktop or the bot workspace.
                       </T>
                     </p>
                   )}
