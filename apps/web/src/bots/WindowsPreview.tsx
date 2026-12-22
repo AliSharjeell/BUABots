@@ -3,7 +3,6 @@ import { T, useGT } from "gt-react";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
-  FolderOpenIcon,
   GlobeIcon,
   PlusIcon,
   RotateCwIcon,
@@ -23,7 +22,6 @@ type Frame = {
   url: string;
   tabs: { id: number; title: string; url: string }[];
 };
-type LocalFile = { name: string; size: number; modified: number };
 
 const navBtn =
   "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40";
@@ -59,8 +57,6 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
   const [frame, setFrame] = useState<Frame>();
   const [error, setError] = useState("");
   const [previewError, setPreviewError] = useState("");
-  const [folder, setFolder] = useState("");
-  const [files, setFiles] = useState<LocalFile[]>([]);
   const queue = useRef(Promise.resolve());
   const lastInput = useRef(0);
   const path = "/bots/" + encodeURIComponent(id) + "/desktop/";
@@ -109,21 +105,14 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
     setError("");
     queue.current = queue.current
       .then(async () => {
-        const response = await apiJson<{ value: LocalFile[] }>(path + "input", {
+        await apiJson<{ value: unknown }>(path + "input", {
           method: "POST",
           body: JSON.stringify({ op, tabId: frame?.tabId, ...args }),
         });
-        if (op === "files") setFiles(response.value);
       })
       .catch((e) => {
         setError(String(e));
       });
-  }
-
-  function browse(dir: string) {
-    setFiles([]);
-    setFolder(dir);
-    if (dir) input("files", { folder: dir });
   }
 
   function point(event: React.MouseEvent<HTMLElement>) {
@@ -209,7 +198,7 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
         </button>
 
         <form
-          className="flex min-w-24 flex-1 items-center gap-1.5 rounded-full border border-border bg-muted/60 px-2.5 py-1 focus-within:border-primary/60"
+          className="flex min-w-24 flex-1 items-center gap-1.5"
           onSubmit={(event) => {
             event.preventDefault();
             const raw = String(new FormData(event.currentTarget).get("url") ?? "").trim();
@@ -218,26 +207,25 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
             }
           }}
         >
-          <SearchIcon className="size-3 shrink-0 text-muted-foreground" />
-          <input
-            key={frame?.url}
-            name="url"
-            aria-label={gt`Search Google or enter a web address`}
-            className="w-full bg-transparent text-2xs text-foreground outline-none placeholder:text-muted-foreground"
-            defaultValue={frame?.url === "about:blank" ? "" : frame?.url}
-            placeholder={gt`Search Google or type a URL`}
-            onFocus={(e) => e.target.select()}
-          />
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full border border-border bg-muted/60 px-2.5 py-1 focus-within:border-primary/60">
+            <SearchIcon className="size-3 shrink-0 text-muted-foreground" />
+            <input
+              key={frame?.url}
+              name="url"
+              aria-label={gt`Search Google or enter a web address`}
+              className="w-full bg-transparent text-2xs text-foreground outline-none placeholder:text-muted-foreground"
+              defaultValue={frame?.url === "about:blank" ? "" : frame?.url}
+              placeholder={gt`Search Google or type a URL`}
+              onFocus={(e) => e.target.select()}
+            />
+          </div>
+          <button
+            type="submit"
+            className="buabot-glass-pill shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-2xs font-medium text-foreground"
+          >
+            <T>Go</T>
+          </button>
         </form>
-
-        <button
-          type="button"
-          className="flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-2xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          onClick={() => browse(folder ? "" : "downloads")}
-        >
-          <FolderOpenIcon className="size-3.5" />
-          <T>Files</T>
-        </button>
       </div>
 
       {previewError && (
@@ -253,42 +241,6 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
         >
           {error}
         </button>
-      )}
-      {folder && (
-        <div className="max-h-[38%] shrink-0 overflow-auto border-b border-border bg-background px-3 py-2 text-xs">
-          <div className="flex items-center gap-3">
-            {["downloads", "desktop", "workspace"].map((dir, i) => (
-              <button
-                type="button"
-                key={dir}
-                className={folder === dir ? "font-semibold" : "text-muted-foreground"}
-                onClick={() => browse(dir)}
-              >
-                {[gt`Downloads`, gt`Desktop`, gt`Workspace`][i]}
-              </button>
-            ))}
-          </div>
-          <p className="my-2 text-muted-foreground">
-            <T>Recent files, newest first. Attaching a file may upload it immediately.</T>
-          </p>
-          {files.map((f) => (
-            <div key={f.name} className="flex items-center gap-2 border-t border-border py-1">
-              <span className="flex-1 truncate">{f.name}</span>
-              <span>{new Date(f.modified).toLocaleString()}</span>
-              <button
-                type="button"
-                className="rounded px-2 py-0.5 text-2xs hover:bg-muted disabled:opacity-40"
-                disabled={!frame?.url.startsWith("http")}
-                onClick={() => {
-                  if (frame)
-                    input("upload", { folder, name: f.name, origin: new URL(frame.url).origin });
-                }}
-              >
-                <T>Attach</T>
-              </button>
-            </div>
-          ))}
-        </div>
       )}
 
       {/* Always-interactive Live Browser Viewport */}
