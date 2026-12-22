@@ -66,16 +66,17 @@ const hostPlatform = NodeOS.platform();
 const parentPid = process.ppid;
 const parentWatchIntervalMs = 1_000;
 
-NodeChildProcess.execFileSync(
-  process.execPath,
-  [NodePath.join(desktopDir, "scripts/build-browser-secret.mjs")],
-  { stdio: "inherit" },
-);
-NodeChildProcess.execFileSync(
-  process.execPath,
-  [NodePath.join(desktopDir, "scripts/build-apple-speech.mjs")],
-  { stdio: "inherit" },
-);
+const helper =
+  hostPlatform === "linux"
+    ? "build-browser-secret.mjs"
+    : hostPlatform === "darwin"
+      ? "build-apple-speech.mjs"
+      : undefined;
+if (helper) {
+  NodeChildProcess.execFileSync(process.execPath, [NodePath.join(desktopDir, "scripts", helper)], {
+    stdio: "inherit",
+  });
+}
 
 await waitForResources({
   baseDir: desktopDir,
