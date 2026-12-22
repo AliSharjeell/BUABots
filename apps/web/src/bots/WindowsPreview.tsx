@@ -3,11 +3,15 @@ import { T, useGT } from "gt-react";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
-  RotateCwIcon,
   FolderOpenIcon,
+  GlobeIcon,
   PlusIcon,
+  RotateCwIcon,
+  SearchIcon,
   XIcon,
 } from "lucide-react";
+
+import { cn } from "../lib/utils";
 import { apiJson } from "./types";
 
 type Frame = {
@@ -20,7 +24,36 @@ type Frame = {
   tabs: { id: number; title: string; url: string }[];
 };
 type LocalFile = { name: string; size: number; modified: number };
-const button = "rounded p-1 hover:bg-muted disabled:opacity-40";
+
+const navBtn =
+  "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40";
+
+function resolveOmniboxUrl(rawInput: string): string {
+  const value = rawInput.trim();
+  if (!value) return "https://www.google.com/";
+  if (/^https?:\/\//i.test(value)) return value;
+  const looksLikeDomain =
+    !/\s/.test(value) &&
+    (/^localhost(?::\d+)?(\/.*)?$/i.test(value) ||
+      /^\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?(\/.*)?$/.test(value) ||
+      /^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?(\/.*)?$/i.test(value));
+  if (looksLikeDomain) return `https://${value}`;
+  return `https://www.google.com/search?q=${encodeURIComponent(value)}`;
+}
+
+function formatTabLabel(
+  tab: { readonly title: string; readonly url: string },
+  fallbackLabel: string,
+): string {
+  if (tab.title && tab.title !== "about:blank") return tab.title;
+  if (!tab.url || tab.url === "about:blank") return fallbackLabel;
+  try {
+    return new URL(tab.url).hostname.replace(/^www\./, "") || tab.url;
+  } catch {
+    return tab.url;
+  }
+}
+
 export function WindowsPreview({ id, control }: { id: string; control: boolean }) {
   const gt = useGT();
   const [frame, setFrame] = useState<Frame>();
@@ -31,7 +64,8 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
   const queue = useRef(Promise.resolve());
   const lastInput = useRef(0);
   const path = "/bots/" + encodeURIComponent(id) + "/desktop/";
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribe to the active bot's window only while the client is visible
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribe to the active bot's browser stream while the view is visible
   useEffect(() => {
     const controller = new AbortController();
     let timer: number;
@@ -55,15 +89,13 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
           if (!controller.signal.aborted) setPreviewError(String(e));
         }
       }
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted) {
+        const recentlyInteracted = Date.now() - lastInput.current < 3500;
         timer = window.setTimeout(
           refresh,
-          control && Date.now() - lastInput.current < 3000
-            ? 160
-            : unchanged > 5 && !control
-              ? 2000
-              : 850,
+          recentlyInteracted ? 170 : unchanged > 5 && !control ? 1600 : 700,
         );
+      }
     }
     void refresh();
     return () => {
@@ -71,8 +103,8 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
       window.clearTimeout(timer);
     };
   }, [path, control]);
+
   function input(op: string, args: Record<string, unknown> = {}) {
-    if (!control) return;
     lastInput.current = Date.now();
     setError("");
     queue.current = queue.current
@@ -87,93 +119,147 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
         setError(String(e));
       });
   }
+
   function browse(dir: string) {
     setFiles([]);
     setFolder(dir);
     if (dir) input("files", { folder: dir });
   }
+
   function point(event: React.MouseEvent<HTMLElement>) {
     const box = event.currentTarget.getBoundingClientRect();
     return { x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height };
   }
+
+  const tabs = frame?.tabs ?? [];
+
   return (
-    <div className="flex size-full min-h-0 flex-col">
-      {control && (
-        <div className="flex flex-wrap items-center gap-1 border-b border-border bg-background px-2 py-1 text-xs">
-          <button className={button} aria-label={gt`Back`} onClick={() => input("back")}>
-            <ArrowLeftIcon size={14} />
-          </button>
-          <button className={button} aria-label={gt`Forward`} onClick={() => input("forward")}>
-            <ArrowRightIcon size={14} />
-          </button>
-          <button className={button} aria-label={gt`Reload`} onClick={() => input("reload")}>
-            <RotateCwIcon size={14} />
-          </button>
-          <form
-            className="min-w-24 flex-1"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const value = String(new FormData(event.currentTarget).get("url")).trim();
-              if (value)
-                input("navigate", { url: value.includes("://") ? value : "https://" + value });
-            }}
-          >
-            <input
-              key={frame?.url}
-              name="url"
-              aria-label={gt`Browser address`}
-              className="w-full rounded border border-border bg-muted px-2 py-1"
-              defaultValue={frame?.url === "about:blank" ? "" : frame?.url}
-              placeholder={gt`Enter a web address`}
-              onFocus={(e) => e.target.select()}
-            />
-          </form>
-          {frame && frame.tabs.length > 1 && (
-            <>
-              <select
-                aria-label={gt`Browser tabs`}
-                className="max-w-28 bg-background"
-                value={frame.tabId}
-                onChange={(e) => input("switch", { id: Number(e.target.value) })}
+    <div className="flex size-full min-h-0 flex-col bg-background">
+      {/* Chrome-style Tab Strip */}
+      <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border/70 bg-muted/35 px-1.5 pt-1.5 pb-1">
+        {tabs.map((tab) => {
+          const isActive = tab.id === frame?.tabId;
+          return (
+            <div
+              key={tab.id}
+              className={cn(
+                "group flex max-w-44 min-w-20 shrink-0 items-center gap-1.5 rounded-lg px-2 py-1 text-2xs transition-colors",
+                isActive
+                  ? "bg-background font-medium text-foreground shadow-xs ring-1 ring-border/70"
+                  : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+              )}
+            >
+              <button
+                type="button"
+                onClick={() => input("switch", { id: tab.id })}
+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
               >
-                {frame.tabs.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.title || t.url}
-                  </option>
-                ))}
-              </select>
-              <button className={button} aria-label={gt`Close tab`} onClick={() => input("close")}>
-                <XIcon size={14} />
+                <GlobeIcon className="size-3 shrink-0 opacity-70" />
+                <span className="truncate">{formatTabLabel(tab, gt`New Tab`)}</span>
               </button>
-            </>
-          )}
-          <button className={button} aria-label={gt`New tab`} onClick={() => input("open")}>
-            <PlusIcon size={14} />
-          </button>
-          <button
-            className="flex items-center gap-1 rounded px-2 py-1 hover:bg-muted"
-            onClick={() => browse(folder ? "" : "downloads")}
-          >
-            <FolderOpenIcon size={14} />
-            <T>Files</T>
-          </button>
-        </div>
-      )}
+              <button
+                type="button"
+                aria-label={gt`Close tab`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  input("close", { id: tab.id });
+                }}
+                className="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground opacity-70 hover:bg-muted hover:text-foreground hover:opacity-100"
+              >
+                <XIcon className="size-2.5" />
+              </button>
+            </div>
+          );
+        })}
+        <button
+          type="button"
+          className={navBtn}
+          aria-label={gt`New tab`}
+          onClick={() => input("open", { url: "https://www.google.com/" })}
+        >
+          <PlusIcon className="size-3.5" />
+        </button>
+      </div>
+
+      {/* Navigation & Google Omnibox Bar */}
+      <div className="flex shrink-0 items-center gap-1 border-b border-border bg-background px-2 py-1 text-xs">
+        <button
+          type="button"
+          className={navBtn}
+          aria-label={gt`Back`}
+          onClick={() => input("back")}
+        >
+          <ArrowLeftIcon className="size-3.5" />
+        </button>
+        <button
+          type="button"
+          className={navBtn}
+          aria-label={gt`Forward`}
+          onClick={() => input("forward")}
+        >
+          <ArrowRightIcon className="size-3.5" />
+        </button>
+        <button
+          type="button"
+          className={navBtn}
+          aria-label={gt`Reload`}
+          onClick={() => input("reload")}
+        >
+          <RotateCwIcon className="size-3.5" />
+        </button>
+
+        <form
+          className="flex min-w-24 flex-1 items-center gap-1.5 rounded-full border border-border bg-muted/60 px-2.5 py-1 focus-within:border-primary/60"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const raw = String(new FormData(event.currentTarget).get("url") ?? "").trim();
+            if (raw) {
+              input("navigate", { url: resolveOmniboxUrl(raw) });
+            }
+          }}
+        >
+          <SearchIcon className="size-3 shrink-0 text-muted-foreground" />
+          <input
+            key={frame?.url}
+            name="url"
+            aria-label={gt`Search Google or enter a web address`}
+            className="w-full bg-transparent text-2xs text-foreground outline-none placeholder:text-muted-foreground"
+            defaultValue={frame?.url === "about:blank" ? "" : frame?.url}
+            placeholder={gt`Search Google or type a URL`}
+            onFocus={(e) => e.target.select()}
+          />
+        </form>
+
+        <button
+          type="button"
+          className="flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-2xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          onClick={() => browse(folder ? "" : "downloads")}
+        >
+          <FolderOpenIcon className="size-3.5" />
+          <T>Files</T>
+        </button>
+      </div>
+
       {previewError && (
         <div className="bg-background p-1 text-center text-xs text-muted-foreground">
           {previewError}
         </div>
       )}
       {error && (
-        <button className="bg-background p-2 text-xs text-destructive" onClick={() => setError("")}>
+        <button
+          type="button"
+          className="bg-background p-1.5 text-xs text-destructive"
+          onClick={() => setError("")}
+        >
           {error}
         </button>
       )}
-      {control && folder && (
-        <div className="max-h-[40%] overflow-auto bg-background px-3 py-2 text-xs">
+      {folder && (
+        <div className="max-h-[38%] shrink-0 overflow-auto border-b border-border bg-background px-3 py-2 text-xs">
           <div className="flex items-center gap-3">
             {["downloads", "desktop", "workspace"].map((dir, i) => (
               <button
+                type="button"
                 key={dir}
                 className={folder === dir ? "font-semibold" : "text-muted-foreground"}
                 onClick={() => browse(dir)}
@@ -190,7 +276,8 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
               <span className="flex-1 truncate">{f.name}</span>
               <span>{new Date(f.modified).toLocaleString()}</span>
               <button
-                className={button}
+                type="button"
+                className="rounded px-2 py-0.5 text-2xs hover:bg-muted disabled:opacity-40"
                 disabled={!frame?.url.startsWith("http")}
                 onClick={() => {
                   if (frame)
@@ -203,19 +290,14 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
           ))}
         </div>
       )}
-      <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
-        {frame?.url === "about:blank" ? (
-          <span className="text-muted-foreground text-xs">
-            {control
-              ? gt`Enter a web address above to start.`
-              : gt`Ask your bot to open a site or choose Take Control to browse.`}
-          </span>
-        ) : frame ? (
+
+      {/* Always-interactive Live Browser Viewport */}
+      <div className="flex min-h-0 flex-1 items-center justify-center bg-black/95 [container-type:size]">
+        {frame ? (
           <button
             type="button"
-            disabled={!control}
             aria-label={gt`Bot browser page`}
-            className="relative block overflow-hidden"
+            className="relative block cursor-default overflow-hidden outline-none"
             style={{
               width: `min(100cqw, calc(100cqh * ${frame.width}/${frame.height}))`,
               aspectRatio: frame.width / frame.height,
@@ -225,11 +307,10 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
               if (e.detail) input("click", point(e));
             }}
             onWheel={(e) => {
-              if (control)
-                input("scroll", {
-                  ...point(e),
-                  delta: -Math.sign(e.deltaY) * Math.max(1, Math.round(Math.abs(e.deltaY) / 100)),
-                });
+              input("scroll", {
+                ...point(e),
+                delta: -Math.sign(e.deltaY) * Math.max(1, Math.round(Math.abs(e.deltaY) / 100)),
+              });
             }}
             onPaste={(e) => {
               e.preventDefault();
@@ -258,7 +339,7 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
             }}
           >
             <img alt="" draggable={false} className="size-full object-contain" src={frame.frame} />
-            {frame.pointer && !control && (
+            {frame.pointer && (
               <svg
                 aria-hidden="true"
                 className="pointer-events-none absolute size-5 drop-shadow-md motion-safe:transition-[left,top] motion-safe:duration-150"
@@ -275,7 +356,7 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
           </button>
         ) : (
           <span className="text-xs text-muted-foreground">
-            <T>Opening bot browser…</T>
+            <T>Opening browser…</T>
           </span>
         )}
       </div>
