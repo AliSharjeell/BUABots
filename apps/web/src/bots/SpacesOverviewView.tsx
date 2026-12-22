@@ -38,7 +38,15 @@ function buildPaneNovncUrl(rawUrl: string | undefined, port: number | undefined)
   }
 }
 
-function SpacePaneCard({ bot }: { readonly bot: BotRecord }) {
+function computeTerminalPaneGrid(count: number): { readonly cols: number; readonly rows: number } {
+  if (count <= 1) return { cols: 1, rows: 1 };
+  if (count === 2) return { cols: 2, rows: 1 };
+  const cols = Math.ceil(Math.sqrt(count));
+  const rows = Math.ceil(count / cols);
+  return { cols, rows };
+}
+
+function SpacePaneCard({ bot, compact }: { readonly bot: BotRecord; readonly compact: boolean }) {
   const gt = useGT();
   const selectBot = useBotStore((s) => s.selectBot);
   const startDesktop = useBotStore((s) => s.startDesktop);
@@ -54,24 +62,31 @@ function SpacePaneCard({ bot }: { readonly bot: BotRecord }) {
     isRunning && !isBrowserOnly ? buildPaneNovncUrl(desktop.novnc_url, desktop.novnc_port) : null;
 
   return (
-    <div className="flex min-h-[290px] flex-col overflow-hidden rounded-2xl border border-border bg-card">
-      <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
+    <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
+      <div
+        className={cn(
+          "flex shrink-0 items-center justify-between gap-1.5 border-b border-border",
+          compact ? "px-2 py-1" : "px-2.5 py-1.5",
+        )}
+      >
         <button
           type="button"
           onClick={() => selectBot(bot.id)}
-          className="flex min-w-0 cursor-pointer items-center gap-2 text-left hover:opacity-85"
+          className="flex min-w-0 cursor-pointer items-center gap-1.5 text-left hover:opacity-85"
         >
-          <BotAvatarCanvas avatar={bot.avatar} state={bot.status} size={24} still />
-          <span className="truncate text-xs font-semibold text-foreground">{bot.name}</span>
+          <BotAvatarCanvas avatar={bot.avatar} state={bot.status} size={compact ? 18 : 22} still />
+          <span className="truncate text-2xs font-semibold text-foreground">{bot.name}</span>
           <span
             className={cn(
-              "size-2 shrink-0 rounded-full",
+              "size-1.5 shrink-0 rounded-full",
               isRunning ? "bg-success" : "bg-muted-foreground/40",
             )}
           />
-          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-3xs text-muted-foreground">
-            {isBrowserOnly ? gt`Browser` : gt`WSL`}
-          </span>
+          {!compact ? (
+            <span className="shrink-0 rounded bg-muted px-1 py-0.5 font-mono text-3xs text-muted-foreground">
+              {isBrowserOnly ? gt`Browser` : gt`WSL`}
+            </span>
+          ) : null}
         </button>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -81,40 +96,40 @@ function SpacePaneCard({ bot }: { readonly bot: BotRecord }) {
             onClick={() =>
               void switchBotRuntimeMode(bot.id, isBrowserOnly ? "linux" : "windows-native", true)
             }
-            className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-3xs font-medium text-foreground disabled:opacity-50"
+            className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-1.5 py-0.5 text-3xs font-medium text-foreground disabled:opacity-50"
           >
             {isBrowserOnly ? (
               <MonitorIcon className="size-2.5" />
             ) : (
               <GlobeIcon className="size-2.5" />
             )}
-            {isBrowserOnly ? gt`WSL` : gt`Browser`}
+            {!compact ? (isBrowserOnly ? gt`WSL` : gt`Browser`) : null}
           </button>
           {isRunning ? (
             <button
               type="button"
               disabled={busy}
               onClick={() => void stopDesktop(bot.id)}
-              className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-3xs font-medium text-destructive disabled:opacity-50"
+              className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-1.5 py-0.5 text-3xs font-medium text-destructive disabled:opacity-50"
             >
               <SquareIcon className="size-2.5" />
-              <T>Stop</T>
+              {!compact ? <T>Stop</T> : null}
             </button>
           ) : (
             <button
               type="button"
               disabled={busy}
               onClick={() => void startDesktop(bot.id)}
-              className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-3xs font-medium text-foreground disabled:opacity-50"
+              className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-1.5 py-0.5 text-3xs font-medium text-foreground disabled:opacity-50"
             >
               <PlayIcon className="size-2.5" />
-              {busy ? gt`Booting...` : gt`Start`}
+              {!compact ? (busy ? gt`Booting...` : gt`Start`) : null}
             </button>
           )}
         </div>
       </div>
 
-      <div className="relative flex min-h-0 flex-1 items-center justify-center bg-black/95">
+      <div className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-black/95">
         {isRunning ? (
           isBrowserOnly ? (
             <WindowsPreview key={bot.id} id={bot.id} control={Boolean(desktop.human_needed)} />
@@ -134,29 +149,31 @@ function SpacePaneCard({ bot }: { readonly bot: BotRecord }) {
             </span>
           )
         ) : (
-          <div className="flex flex-col items-center gap-2.5 px-4 text-center">
-            <BotAvatarCanvas avatar={bot.avatar} state="idle" size={52} still />
-            <p className="text-2xs text-muted-foreground">
-              <T>Space sleeping (0 MiB RAM)</T>
-            </p>
-            <div className="flex items-center gap-1.5">
+          <div className="flex flex-col items-center gap-1.5 px-3 text-center">
+            <BotAvatarCanvas avatar={bot.avatar} state="idle" size={compact ? 32 : 46} still />
+            {!compact ? (
+              <p className="text-3xs text-muted-foreground">
+                <T>Space sleeping (0 MiB RAM)</T>
+              </p>
+            ) : null}
+            <div className="flex flex-wrap items-center justify-center gap-1">
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void switchBotRuntimeMode(bot.id, "windows-native", true)}
-                className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-2xs font-medium text-foreground disabled:opacity-50"
+                className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-3xs font-medium text-foreground disabled:opacity-50"
               >
-                <GlobeIcon className="size-3" />
-                <T>Start Browser</T>
+                <GlobeIcon className="size-2.5" />
+                <T>Browser</T>
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void switchBotRuntimeMode(bot.id, "linux", true)}
-                className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-2xs font-medium text-foreground disabled:opacity-50"
+                className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-3xs font-medium text-foreground disabled:opacity-50"
               >
-                <MonitorIcon className="size-3" />
-                <T>Start WSL</T>
+                <MonitorIcon className="size-2.5" />
+                <T>WSL</T>
               </button>
             </div>
           </div>
@@ -173,6 +190,8 @@ export function SpacesOverviewView() {
 
   const reserveWindowsControlsInset =
     isElectron && typeof navigator !== "undefined" && !isMacPlatform(navigator.platform);
+  const grid = computeTerminalPaneGrid(bots.length);
+  const compact = grid.rows >= 3 || grid.cols >= 3;
 
   return (
     <SidebarInset role="main" className="flex h-dvh min-h-0 flex-col overflow-hidden">
@@ -206,18 +225,29 @@ export function SpacesOverviewView() {
           <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-3xs text-muted-foreground">
             {bots.length}
           </span>
+          {bots.length > 0 ? (
+            <span className="hidden rounded bg-muted px-1.5 py-0.5 font-mono text-3xs text-muted-foreground sm:inline">
+              {grid.cols}x{grid.rows}
+            </span>
+          ) : null}
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      <div className="min-h-0 flex-1 overflow-hidden p-2">
         {bots.length === 0 ? (
           <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
             <T>No spaces yet. Click + in the sidebar to create one.</T>
           </div>
         ) : (
-          <div className="grid auto-rows-[minmax(320px,1fr)] grid-cols-1 gap-3 lg:grid-cols-2">
+          <div
+            className="grid h-full min-h-0 w-full gap-2 overflow-hidden"
+            style={{
+              gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))`,
+              gridTemplateRows: `repeat(${grid.rows}, minmax(0, 1fr))`,
+            }}
+          >
             {bots.map((bot) => (
-              <SpacePaneCard key={bot.id} bot={bot} />
+              <SpacePaneCard key={bot.id} bot={bot} compact={compact} />
             ))}
           </div>
         )}
