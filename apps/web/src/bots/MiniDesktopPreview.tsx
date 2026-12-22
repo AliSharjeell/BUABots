@@ -430,7 +430,7 @@ export function MiniDesktopPreview({
           </div>
         )}
         {isRunning && liveHudAction ? (
-          <div className="buabot-glass-pill pointer-events-none absolute bottom-3 left-3 z-40 flex items-center gap-2 rounded-full px-3 py-1 text-2xs font-medium text-foreground shadow-md">
+          <div className="buabot-glass-pill pointer-events-none absolute bottom-3 left-3 z-[2147483646] flex items-center gap-2 rounded-full px-3 py-1 text-2xs font-medium text-foreground shadow-md">
             <span className="size-1.5 rounded-full bg-info" />
             <span className="max-w-[240px] truncate">{liveHudAction}</span>
           </div>
