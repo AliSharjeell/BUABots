@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { Button as GlassButton } from "glisse";
 import { T, useGT } from "gt-react";
 import {
   ArrowLeftIcon,
@@ -219,12 +220,9 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
               onFocus={(e) => e.target.select()}
             />
           </div>
-          <button
-            type="submit"
-            className="buabot-glass-pill shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-2xs font-medium text-foreground"
-          >
+          <GlassButton type="submit" size="sm">
             <T>Go</T>
-          </button>
+          </GlassButton>
         </form>
       </div>
 
