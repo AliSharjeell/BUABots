@@ -110,6 +110,14 @@ export function MiniDesktopPreview({
     const sessionName = bot.desktop.sessionName;
 
     let es: EventSource | null = null;
+    let pointerIdleTimer: number | null = null;
+    const armPointerIdleHide = () => {
+      if (pointerIdleTimer !== null) window.clearTimeout(pointerIdleTimer);
+      pointerIdleTimer = window.setTimeout(() => {
+        controller.hide();
+      }, 2200);
+    };
+
     try {
       es = new EventSource(buabotApiUrl("/agui/events"));
       es.onmessage = (ev) => {
@@ -117,6 +125,7 @@ export function MiniDesktopPreview({
           const parsed = JSON.parse(ev.data) as {
             readonly type?: string;
             readonly name?: string;
+            readonly source?: string;
             readonly x?: number;
             readonly y?: number;
             readonly event?: string;
@@ -140,6 +149,15 @@ export function MiniDesktopPreview({
               setLiveHudAction(null);
             }, 3400);
           }
+
+          // When OpenBUA drives the page, its in-page cursor renders at exact DOM click coordinates
+          // with its own unified output badge — keep the HUD pill updated without showing a second pointer.
+          if (parsed.source === "openbua") {
+            controller.hide();
+            return;
+          }
+
+          armPointerIdleHide();
 
           if (kind === "click") {
             void controller.animateClick(
@@ -187,6 +205,10 @@ export function MiniDesktopPreview({
 
     return () => {
       es?.close();
+      if (pointerIdleTimer !== null) {
+        window.clearTimeout(pointerIdleTimer);
+        pointerIdleTimer = null;
+      }
       if (hudTimerRef.current !== null) {
         window.clearTimeout(hudTimerRef.current);
         hudTimerRef.current = null;
