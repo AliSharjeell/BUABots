@@ -2,12 +2,18 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Glass } from "glisse";
 import { T, useGT } from "gt-react";
 import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
   ChevronDownIcon,
   GlobeIcon,
   HandIcon,
   MonitorIcon,
   PlayIcon,
+  PlusIcon,
+  RotateCwIcon,
+  SearchIcon,
   SquareIcon,
+  XIcon,
 } from "lucide-react";
 
 import { cn } from "../lib/utils";
@@ -41,6 +47,19 @@ function buildLiveNovncUrl(rawUrl: string | undefined, port: number | undefined)
   }
 }
 
+function resolveBrowserOmniboxUrl(rawInput: string): string {
+  const value = rawInput.trim();
+  if (!value) return "https://www.google.com/";
+  if (/^https?:\/\//i.test(value)) return value;
+  const looksLikeDomain =
+    !/\s/.test(value) &&
+    (/^localhost(?::\d+)?(\/.*)?$/i.test(value) ||
+      /^\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?(\/.*)?$/.test(value) ||
+      /^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?(\/.*)?$/i.test(value));
+  if (looksLikeDomain) return `https://${value}`;
+  return `https://www.google.com/search?q=${encodeURIComponent(value)}`;
+}
+
 export function MiniDesktopPreview({
   bot,
   isResizing = false,
@@ -66,6 +85,7 @@ export function MiniDesktopPreview({
   const [liveHudAction, setLiveHudAction] = useState<string | null>(null);
   const [desktopError, setDesktopError] = useState<string | null>(null);
   const [startMenuOpen, setStartMenuOpen] = useState(false);
+  const [browserAddress, setBrowserAddress] = useState("");
   const [frameTick, setFrameTick] = useState(0);
 
   const desktop = bot.liveDesktop;
@@ -74,16 +94,17 @@ export function MiniDesktopPreview({
   const osPlatform = isRunning
     ? (desktop.os_platform ?? "linux")
     : (bot.desktop.osPlatform ?? "linux");
+  const isWslBrowserMode = osPlatform === "linux" && bot.desktop.lite;
   const osLabel =
     osPlatform === "macos-wsm"
       ? "macOS · WSM"
       : osPlatform === "macos-native"
         ? "macOS"
-        : osPlatform === "windows-native"
-          ? "Bot browser"
+        : osPlatform === "windows-native" || isWslBrowserMode
+          ? "Browser"
           : osPlatform === "windows-wacos"
             ? "WacOS"
-            : "Linux";
+            : "Desktop";
   const frameWidth = desktop?.width ?? bot.desktop.width;
   const frameHeight = desktop?.height ?? bot.desktop.height;
 
@@ -248,14 +269,38 @@ export function MiniDesktopPreview({
     }, 2800);
   };
 
-  const handleStartMode = async (mode: "windows-native" | "linux") => {
+  const handleStartMode = async (mode: "browser" | "desktop") => {
     setStartMenuOpen(false);
     setDesktopError(null);
     try {
-      await switchBotRuntimeMode(bot.id, mode, true);
+      // Both Browser and Desktop run on the exact same WSL Chromium + shared master profile (60fps noVNC, no cookie expiry).
+      if (mode === "browser") {
+        await switchBotRuntimeMode(bot.id, "linux", true, {
+          lite: true,
+          url: bot.desktop.defaultUrl || "https://www.google.com/",
+        });
+      } else {
+        await switchBotRuntimeMode(bot.id, "linux", true, { lite: false });
+      }
     } catch (error) {
       setDesktopError(error instanceof Error ? error.message : String(error));
     }
+  };
+
+  const sendBrowserKey = (keys: string) => {
+    void buabotApi.pressKeyInDesktop(bot.id, keys).catch((err) => {
+      showNotice(err instanceof Error ? err.message : String(err));
+    });
+  };
+
+  const handleBrowserGo = (rawInput: string) => {
+    const targetUrl = resolveBrowserOmniboxUrl(rawInput);
+    void buabotApi
+      .browserNavigateInDesktop(bot.id, targetUrl)
+      .catch(() => buabotApi.openInDesktop(bot.id, { url: targetUrl }))
+      .catch((err) => {
+        showNotice(err instanceof Error ? err.message : String(err));
+      });
   };
 
   const handleStopDesktop = async () => {
@@ -358,10 +403,10 @@ export function MiniDesktopPreview({
                 </button>
               </Glass>
               {startMenuOpen ? (
-                <div className="absolute top-full right-0 z-50 mt-1.5 w-48 overflow-hidden rounded-xl border border-border bg-popover p-1 shadow-xl">
+                <div className="absolute top-full right-0 z-50 mt-1.5 w-52 overflow-hidden rounded-xl border border-border bg-popover p-1 shadow-xl">
                   <button
                     type="button"
-                    onClick={() => void handleStartMode("windows-native")}
+                    onClick={() => void handleStartMode("browser")}
                     className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors hover:bg-muted"
                   >
                     <GlobeIcon className="size-3.5 shrink-0 text-primary" />
@@ -370,13 +415,13 @@ export function MiniDesktopPreview({
                         <T>Browser</T>
                       </div>
                       <div className="text-3xs text-muted-foreground">
-                        <T>Fast Chrome with shared logins</T>
+                        <T>Fast Chromium with shared logins</T>
                       </div>
                     </div>
                   </button>
                   <button
                     type="button"
-                    onClick={() => void handleStartMode("linux")}
+                    onClick={() => void handleStartMode("desktop")}
                     className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors hover:bg-muted"
                   >
                     <MonitorIcon className="size-3.5 shrink-0 text-primary" />
@@ -397,6 +442,76 @@ export function MiniDesktopPreview({
       </div>
 
       {headerDrawer}
+
+      {isRunning && isWslBrowserMode ? (
+        <div className="flex shrink-0 items-center gap-1 border-b border-border bg-background px-2 py-1 text-xs">
+          <button
+            type="button"
+            aria-label={gt`Back`}
+            onClick={() => sendBrowserKey("alt+Left")}
+            className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <ArrowLeftIcon className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            aria-label={gt`Forward`}
+            onClick={() => sendBrowserKey("alt+Right")}
+            className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <ArrowRightIcon className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            aria-label={gt`Reload`}
+            onClick={() => sendBrowserKey("ctrl+r")}
+            className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <RotateCwIcon className="size-3.5" />
+          </button>
+          <form
+            className="flex min-w-24 flex-1 items-center gap-1.5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (browserAddress.trim()) handleBrowserGo(browserAddress);
+            }}
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full border border-border bg-muted/60 px-2.5 py-1 focus-within:border-primary/60">
+              <SearchIcon className="size-3 shrink-0 text-muted-foreground" />
+              <input
+                type="text"
+                value={browserAddress}
+                onChange={(e) => setBrowserAddress(e.target.value)}
+                aria-label={gt`Search Google or enter a web address`}
+                placeholder={gt`Search Google or type a URL`}
+                className="w-full bg-transparent text-2xs text-foreground outline-none placeholder:text-muted-foreground"
+              />
+            </div>
+            <button
+              type="submit"
+              className="buabot-glass-pill shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-2xs font-medium text-foreground"
+            >
+              <T>Go</T>
+            </button>
+          </form>
+          <button
+            type="button"
+            aria-label={gt`New tab`}
+            onClick={() => sendBrowserKey("ctrl+t")}
+            className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <PlusIcon className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            aria-label={gt`Close tab`}
+            onClick={() => sendBrowserKey("ctrl+w")}
+            className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <XIcon className="size-3.5" />
+          </button>
+        </div>
+      ) : null}
 
       {actionNotice ? (
         <div className="border-b border-border bg-muted/40 px-3 py-1 text-2xs text-muted-foreground">
