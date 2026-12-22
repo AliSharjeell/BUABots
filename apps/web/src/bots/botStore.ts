@@ -1,4 +1,7 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { create } from "zustand";
+import { useComposerDraftStore } from "../composerDraftStore";
 import { ALL_AVATAR_PRESETS } from "./BotAvatarCanvas";
 import {
   buabotApi,
@@ -11,8 +14,8 @@ import {
   type LiveDesktopSession,
 } from "./types";
 
-export type WorkspaceLayoutMode = "chat" | "split" | "browser" | "desktop";
-export type MainPanelMode = "bot" | "gmail" | "spaces" | "auth";
+export type WorkspaceLayoutMode = "chat" | "split" | "display";
+export type MainPanelMode = "bot" | "gmail" | "spaces" | "auth" | "leads" | "emails";
 
 export interface ServiceLoginSession {
   readonly id: string;
@@ -111,13 +114,18 @@ interface BotStoreState {
   quickCreating: boolean;
   desktopBusyBotIds: Record<string, boolean>;
   sendingBotIds: Record<string, boolean>;
+  pendingBotPrompts: Record<string, string>;
 
   refreshBots: (silent?: boolean) => Promise<void>;
   selectBot: (id: string | null) => void;
   setWorkspaceLayout: (layout: WorkspaceLayoutMode) => void;
   openGmailView: () => void;
   openSpacesOverview: () => void;
+  openLeadsView: () => void;
+  openEmailsView: () => void;
   returnToBotWorkspace: () => void;
+  handoffPromptToBot: (botId: string, prompt: string) => void;
+  consumePendingBotPrompt: (botId: string) => string | null;
   openCreator: (editingBotId?: string | null) => void;
   closeCreator: () => void;
   createBot: (payload: CreateBotPayload) => Promise<BotRecord>;
@@ -184,6 +192,7 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
   quickCreating: false,
   desktopBusyBotIds: {},
   sendingBotIds: {},
+  pendingBotPrompts: {},
 
   refreshBots: async (silent = false) => {
     if (get().loading && !get().initialized) return;
@@ -235,8 +244,46 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
     set({ mainPanelMode: "spaces", serviceLogin: null });
   },
 
+  openLeadsView: () => {
+    set({ mainPanelMode: "leads", serviceLogin: null });
+  },
+
+  openEmailsView: () => {
+    set({ mainPanelMode: "emails", serviceLogin: null });
+  },
+
   returnToBotWorkspace: () => {
     set({ mainPanelMode: "bot", serviceLogin: null });
+  },
+
+  handoffPromptToBot: (botId, prompt) => {
+    const bot = get().bots.find((b) => b.id === botId);
+    if (bot?.linkedEnvironmentId && bot.linkedThreadId) {
+      const threadRef = scopeThreadRef(
+        EnvironmentId.make(bot.linkedEnvironmentId),
+        ThreadId.make(bot.linkedThreadId),
+      );
+      useComposerDraftStore.getState().setPrompt(threadRef, prompt);
+    }
+    writeStoredSelectedBotId(botId);
+    set((state) => ({
+      selectedBotId: botId,
+      mainPanelMode: "bot",
+      workspaceLayout: "split",
+      serviceLogin: null,
+      pendingBotPrompts: { ...state.pendingBotPrompts, [botId]: prompt },
+    }));
+  },
+
+  consumePendingBotPrompt: (botId) => {
+    const existing = get().pendingBotPrompts[botId];
+    if (!existing) return null;
+    set((state) => {
+      const next = { ...state.pendingBotPrompts };
+      delete next[botId];
+      return { pendingBotPrompts: next };
+    });
+    return existing;
   },
 
   openCreator: (editingBotId = null) => {
