@@ -35,7 +35,7 @@ function worker(python: string, file: string, onExit: () => void) {
       close();
     }
   });
-  const send = (command: unknown) =>
+  const write = (command: unknown) =>
     new Promise<Reply>((done) => {
       if (closed || pending) {
         done(failed("Windows driver busy or closed"));
@@ -50,7 +50,19 @@ function worker(python: string, file: string, onExit: () => void) {
       };
       child.stdin.write(JSON.stringify(command) + "\n");
     });
-  return { send, close, paused: false, ready: false };
+  let tail = Promise.resolve();
+  let count = 0;
+  const state = { send, close, paused: false, ready: false };
+  function send(command: unknown) {
+    if (count >= 3) return Promise.resolve(failed("Windows driver busy"));
+    count++;
+    const next = tail.then(() => (state.paused ? failed("User has control") : write(command)));
+    tail = next.then(() => {
+      count--;
+    });
+    return next;
+  }
+  return state;
 }
 
 export const makeWindowsSpaces = Effect.fn("WindowsSpaces.make")(function* () {
@@ -120,7 +132,7 @@ export const makeWindowsSpaces = Effect.fn("WindowsSpaces.make")(function* () {
       space.paused = op === "pause";
       return { value: {} };
     }
-    if (space.paused && op !== "shot") return failed("User has control");
+    if (space.paused) return failed("User has control");
     return space.send(command);
   }
   return {
