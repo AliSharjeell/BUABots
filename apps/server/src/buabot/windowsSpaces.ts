@@ -1,89 +1,242 @@
-// oxlint-disable-next-line effecttsgo/node-builtin-import -- Long-lived duplex JSON lines require independent stdin writes without closing the pipe.
-import * as NodeChildProcess from "node:child_process";
+// oxlint-disable effecttsgo/node-builtin-import -- Playwright manages its on-disk Chromium and profile outside the Effect runtime.
+import * as NodeModule from "node:module";
+import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
-import * as NodeReadline from "node:readline";
+import * as NodePath from "node:path";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
-import * as Path from "effect/Path";
+import type { Page } from "playwright-core";
+import { browserFiles, resolveAttachment } from "./browserFiles.ts";
 import type { BotRecord } from "./BuabotStore.ts";
 
-type Reply = { value?: { frame?: string }; error?: string };
+const load = NodeModule.createRequire(import.meta.url);
+type Command = Record<string, unknown>;
+type Reply = { value?: unknown; error?: string };
 const failed = (error: string): Reply => ({ error });
-
-function worker(python: string, file: string, onExit: () => void) {
-  const child = NodeChildProcess.spawn(python, ["-I", "-u", "-X", "utf8", file], {
-    windowsHide: true,
-    stdio: ["pipe", "pipe", "ignore"],
-  });
-  let pending: ((reply: Reply) => void) | undefined;
-  let closed = false;
-  const close = () => {
-    if (closed) return;
-    closed = true;
-    onExit();
-    child.stdin.end();
-    pending?.(failed("Windows driver stopped. Check the window before retrying."));
-  };
-  child.once("error", close);
-  child.once("exit", close);
-  child.stdin.on("error", close);
-  NodeReadline.createInterface({ input: child.stdout }).on("line", (line) => {
-    try {
-      pending?.(JSON.parse(line) as Reply);
-    } catch {
-      close();
-    }
-  });
-  const write = (command: unknown) =>
-    new Promise<Reply>((done) => {
-      if (closed || pending) {
-        done(failed("Windows driver busy or closed"));
-        return;
-      }
-      // oxlint-disable-next-line effecttsgo/global-timers -- The pending callback owns the pipe deadline even if the caller disconnects.
-      const timer = setTimeout(close, 12000);
-      pending = (reply) => {
-        clearTimeout(timer);
-        pending = undefined;
-        done(reply);
-      };
-      child.stdin.write(JSON.stringify(command) + "\n");
-    });
-  let tail = Promise.resolve();
-  let count = 0;
-  const state = { send, close, paused: false, ready: false };
-  function send(command: unknown) {
-    if (count >= 3) return Promise.resolve(failed("Windows driver busy"));
-    count++;
-    const next = tail.then(() => (state.paused ? failed("User has control") : write(command)));
-    tail = next.then(() => {
-      count--;
-    });
-    return next;
+function urlFor(value: unknown) {
+  if (!value) return "about:blank";
+  const url = new URL(String(value));
+  if (!["http:", "https:"].includes(url.protocol)) throw Error("Use an HTTP or HTTPS address.");
+  return url.href;
+}
+function executable(defaultPath: string) {
+  if (NodeFS.existsSync(defaultPath)) return defaultPath;
+  const root = NodePath.dirname(NodePath.dirname(NodePath.dirname(defaultPath)));
+  if(!NodeFS.existsSync(root))throw Error("Install Playwright Chromium for the BUABot server.");
+  for (const dir of NodeFS.readdirSync(root)
+    .filter((name) => /^chromium-\d+$/.test(name))
+    .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))) {
+    const path = NodePath.join(root, dir, "chrome-win64", "chrome.exe");
+    if (NodeFS.existsSync(path)) return path;
   }
-  return state;
+  throw Error("Install Playwright Chromium for the BUABot server.");
+}
+async function launch(bot: BotRecord, root: string) {
+  const { chromium } = load("playwright-core") as typeof import("playwright-core");
+  const extension = NodePath.join(NodeOS.homedir(), ".agent-gui-terminal", "openbua", "dist");
+  if (!NodeFS.existsSync(NodePath.join(extension, "bot.html")))
+    throw Error("Install the OpenBUA Windows bundle first.");
+  const url = urlFor(bot.desktop.defaultUrl);
+  if (!/^[\w-]+$/.test(bot.id)) throw Error("Invalid bot ID");
+  const context = await chromium.launchPersistentContext(
+    NodePath.join(root, "bot-browsers", bot.id),
+    {
+      headless: true,
+      executablePath: executable(chromium.executablePath()),
+      chromiumSandbox: true,
+      viewport: { width: 1280, height: 720 },
+      deviceScaleFactor: 2 / 3,
+      acceptDownloads: false,
+      args: [
+        "--disable-extensions-except=" + extension,
+        "--load-extension=" + extension,
+        "--disable-sync",
+        "--disable-default-apps",
+        "--renderer-process-limit=3",
+        "--disable-features=MediaRouter,OptimizationHints,BackForwardCache",
+        "--disable-gpu",
+        "--no-first-run",
+        "--disable-background-networking",
+      ],
+    },
+  );
+  try {
+    const first = context.pages()[0] ?? (await context.newPage());
+    const sw =
+      context.serviceWorkers().find(sw=>sw.url().startsWith("chrome-extension://")) ??
+      (await context.waitForEvent("serviceworker", { timeout: 8000,predicate:sw=>sw.url().startsWith("chrome-extension://") }));
+    const bridgeUrl = new URL("bot.html#embedded", sw.url()).href;
+    const bridge = await context.newPage();
+    await bridge.goto(bridgeUrl);
+    await bridge.waitForFunction("typeof globalThis.openBuaCommand === 'function'", undefined, {
+      timeout: 5000,
+    });
+    await first.bringToFront();
+    if (url !== "about:blank") await first.goto(url, { waitUntil: "commit", timeout: 15000 });
+    const guard = () => {
+      if (bridge.url() !== bridgeUrl) throw Error("OpenBUA disconnected. Restart the bot browser.");
+    };
+    async function tabs() {
+      guard();
+      return (await bridge.evaluate(
+        `(async()=>{const t=await chrome.tabs.getCurrent();return (await chrome.tabs.query({windowId:t.windowId})).filter(p=>p.id!==t.id).map(({id,url,active,title})=>({id,url,active,title}))})()`,
+      )) as { id: number; url: string; active: boolean; title: string }[];
+    }
+    const pointers = new WeakMap<Page, { x: number; y: number }>();
+    async function execute(cmd: Command): Promise<Reply> {
+      guard();
+      if (cmd.op === "tool" || cmd.op === "catalog" || cmd.op === "workflow") {
+        const value = await bridge.evaluate(
+          async ({ op, args }) => {
+            const host = globalThis as typeof globalThis & {
+              openBuaCommand: (op: unknown, args: unknown) => Promise<unknown>;
+            };
+            return host.openBuaCommand(op, args ?? {});
+          },
+          { op: cmd.op, args: cmd.args },
+        );
+        return { value };
+      }
+      if (cmd.op === "files" || (cmd.op === "open" && cmd.app === "files"))
+        return {
+          value: await browserFiles(
+            bot.workspacePath,
+            String(cmd.folder ?? "downloads"),
+            String(cmd.kind ?? "all"),
+          ),
+        };
+      if (cmd.op === "open") {
+        const address = urlFor(cmd.url);
+        const page = await context.newPage();
+        if (address !== "about:blank") await page.goto(address, { waitUntil: "commit" });
+        return { value: await tabs() };
+      }
+      const all = await tabs();
+      if (cmd.op === "list") return { value: all };
+      if (cmd.op === "switch") {
+        const tab = all.find((t) => t.id === cmd.id);
+        if (!tab) return failed("Unknown tab.");
+        await bridge.evaluate(`chrome.tabs.update(${tab.id},{active:true}).then(()=>true)`);
+        return { value: await tabs() };
+      }
+      const tab = all.find((t) => t.active);
+      if (!tab) return failed("No active tab. Open a tab in the bot browser.");
+      if (cmd.tabId != null && cmd.tabId !== tab.id)
+        return failed("The tab changed. Wait for a fresh preview.");
+      const matches = context.pages().filter((p) => p !== bridge && p.url() === tab.url);
+      if (matches.length !== 1)
+        return failed("Cannot identify the active tab. Close duplicates or refresh the preview.");
+      const page = matches[0]!;
+      if (cmd.op === "shot") {
+        const large = cmd.height === 720;
+        const image = await page.screenshot({
+          type: "jpeg",
+          quality: large ? 80 : 64,
+          scale: large ? "css" : "device",
+          timeout: 3000,
+        });
+        return {
+          value: {
+            frame: "data:image/jpeg;base64," + image.toString("base64"),
+            width: large ? 1280 : 853,
+            height: large ? 720 : 480,
+            pointer: pointers.get(page),
+            tabId: tab.id,
+            url: tab.url,
+            tabs: all,
+          },
+        };
+      }
+      if (cmd.op === "upload") {
+        if (!/^https?:/.test(tab.url) || cmd.origin !== new URL(tab.url).origin)
+          return failed(
+            "Check the current page and specify its exact origin before attaching files.",
+          );
+        const path = await resolveAttachment(
+          bot.workspacePath,
+          String(cmd.folder),
+          String(cmd.name),
+        );
+        const inputs = page.locator("input[type=file]");
+        const input = cmd.selector ? inputs.and(page.locator(String(cmd.selector))) : inputs;
+        if ((await input.count()) !== 1)
+          return failed("Choose one file input. Use a specific CSS selector if there are several.");
+        const element = await input.elementHandle({ timeout: 2000 });
+        if (!element || page.url() !== tab.url) return failed("The page changed. Inspect again.");
+        try {
+          await element.setInputFiles(path, { timeout: 10000 });
+        } finally {
+          await element.dispose();
+        }
+        return { value: { attached: cmd.name, origin: cmd.origin } };
+      }
+      if (cmd.op === "navigate") await page.goto(urlFor(cmd.url), { waitUntil: "commit" });
+      else if (cmd.op === "back") await page.goBack({ waitUntil: "commit" });
+      else if (cmd.op === "forward") await page.goForward({ waitUntil: "commit" });
+      else if (cmd.op === "reload") await page.reload({ waitUntil: "commit" });
+      else if (cmd.op === "close") {
+        if (all.length <= 1) return failed("Keep one tab open.");
+        await page.close();
+        await context
+          .pages()
+          .find((p) => p !== bridge && !p.isClosed())
+          ?.bringToFront();
+      } else if (cmd.op === "type") await page.keyboard.insertText(String(cmd.text ?? ""));
+      else if (cmd.op === "key") {
+        const raw = String(cmd.key);
+        const key =
+          [
+            "Enter",
+            "Escape",
+            "Backspace",
+            "Delete",
+            "Tab",
+            "Space",
+            "Home",
+            "End",
+            "PageDown",
+            "PageUp",
+            "ArrowUp",
+            "ArrowDown",
+            "ArrowLeft",
+            "ArrowRight",
+          ].find(
+            (k) =>
+              k.toLowerCase() === raw.toLowerCase() ||
+              k === "Arrow" + raw[0]?.toUpperCase() + raw.slice(1),
+          ) ?? raw;
+        if (
+          !/^(Enter|Escape|Backspace|Delete|Tab|Space|Home|End|PageDown|PageUp|Arrow(Up|Down|Left|Right)|Control\+[acvx])$/i.test(
+            key,
+          )
+        )
+          return failed("Unsupported key");
+        await page.keyboard.press(key);
+      } else if (cmd.op === "click" || cmd.op === "scroll") {
+        const { x, y } = cmd;
+        if (typeof x !== "number" || typeof y !== "number" || !(x >= 0 && x < 1 && y >= 0 && y < 1))
+          return failed("Click within the preview.");
+        pointers.set(page, { x, y });
+        await page.mouse.move(x * 1280, y * 720, { steps: 4 });
+        if (cmd.op === "click") await page.mouse.click(x * 1280, y * 720);
+        else await page.mouse.wheel(0, -120 * Math.min(10, Math.max(-10, Number(cmd.delta))));
+      } else return failed("Unknown browser operation.");
+      return { value: { dispatched: cmd.op } };
+    }
+    return { context, execute, paused: false, busy: false };
+  } catch (error) {
+    await context.close();
+    throw error;
+  }
 }
 
-export const makeWindowsSpaces = Effect.fn("WindowsSpaces.make")(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const platform = yield* HostProcess.Platform;
-  const root = path.join(NodeOS.homedir(), ".agent-gui-terminal");
-  const python = path.join(root, "win-venv", "Scripts", "python.exe");
-  const module = "src/agent_gui_terminal/windows_space.py";
-  const source = path.resolve(
-    import.meta.dirname,
-    "../../../../services/agent-gui-terminal",
-    module,
-  );
-  const exists = (p: string) => fs.exists(p).pipe(Effect.orElseSucceed(() => false));
-  const file = (yield* exists(source)) ? source : path.join(root, "src", module);
-  const available = platform === "win32" && (yield* exists(python)) && (yield* exists(file));
-  const spaces = new Map<string, ReturnType<typeof worker>>();
+export const makeWindowsSpaces = Effect.fn("WindowsSpaces.make")(function* (root: string) {
+  const platform=yield* HostProcess.Platform;
+  const spaces = new Map<string, Awaited<ReturnType<typeof launch>>>();
+  const starting = new Set<string>();
   const current = (bot: BotRecord) => {
     const space = spaces.get(bot.id);
-    return space?.ready
+    return space
       ? {
           name: bot.desktop.sessionName,
           os_platform: "windows-native",
@@ -92,54 +245,57 @@ export const makeWindowsSpaces = Effect.fn("WindowsSpaces.make")(function* () {
         }
       : null;
   };
-  let launching = false;
-  async function run(bot: BotRecord, command: unknown): Promise<Reply> {
-    if (!command || typeof command !== "object" || !("op" in command))
-      return failed("Missing Windows action");
-    const op = command.op;
-    let space = spaces.get(bot.id);
-    if (op === "stop") {
-      space?.close();
-      return { value: {} };
-    }
-    if (op === "start" && space) return space.ready ? { value: {} } : failed("Still starting");
-    if (op === "start" || op === "open") {
-      if (launching) return failed("Another window is starting. Wait for it to finish.");
-      launching = true;
-      try {
-        if (op === "start") {
-          if (!available)
-            return failed("Windows host mode requires agui for Windows with windows_space.py.");
-          space = worker(python, file, () => spaces.delete(bot.id));
-          spaces.set(bot.id, space);
-          command = { op: "open", app: "default", url: bot.desktop.defaultUrl };
+  async function run(bot: BotRecord, input: unknown, human = false): Promise<Reply> {
+    try {
+      if (!input || typeof input !== "object") return failed("Missing command");
+      const cmd = input as Command;
+      const space = spaces.get(bot.id);
+      if (starting.has(bot.id)) return failed("Browser is starting.");
+      if (cmd.op === "start") {
+        if(platform!=="win32")return failed("The private Windows browser requires a Windows host.");
+        if (!space) {
+          starting.add(bot.id);
+          try {
+            const opened = await launch(bot, root);
+            spaces.set(bot.id, opened);
+            opened.context.once("close", () => {
+              if (spaces.get(bot.id) === opened) spaces.delete(bot.id);
+            });
+          } finally {
+            starting.delete(bot.id);
+          }
         }
-        if (!space || space.paused) return failed("Start or resume Windows first");
-        const result = await space.send(command);
-        if (op === "start") {
-          if (result.error) space.close();
-          else space.ready = true;
-        }
-        return result;
-      } catch (error) {
-        return failed(String(error));
-      } finally {
-        launching = false;
+        return { value: "Started" };
       }
+      if (cmd.op === "stop") {
+        if (space) await space.context.close();
+        return { value: "Stopped" };
+      }
+      if (!space) return failed("Start the bot browser first.");
+      if (cmd.op === "pause" || cmd.op === "resume") {
+        if (space.busy) return failed("Wait for the current action to finish.");
+        space.paused = cmd.op === "pause";
+        return { value: {} };
+      }
+      if (human && cmd.op === "shot") return await space.execute(cmd);
+      if (space.paused !== human)
+        return failed(human ? "Take control first." : "User has control.");
+      if (space.busy) return failed("A browser action is still in progress.");
+      space.busy = true;
+      try {
+        return await space.execute(cmd);
+      } finally {
+        space.busy = false;
+      }
+    } catch (error) {
+      return failed(error instanceof Error ? error.message : String(error));
     }
-    if (!space?.ready) return failed("Start Windows first");
-    if (op === "pause" || op === "resume") {
-      space.paused = op === "pause";
-      return { value: {} };
-    }
-    if (space.paused) return failed("User has control");
-    return space.send(command);
   }
   return {
     current,
     run,
-    close: () => {
-      for (const space of spaces.values()) space.close();
+    close: async () => {
+      await Promise.allSettled([...spaces.values()].map((s) => s.context.close()));
     },
   };
 });
