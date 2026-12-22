@@ -175,6 +175,13 @@ export interface LeadJobStateRecord {
   readonly updatedAt: string | null;
 }
 
+export interface LeadFinderWorkspaceRecord {
+  readonly workspacePath: string;
+  readonly linkedEnvironmentId: string | null;
+  readonly linkedProjectId: string | null;
+  readonly linkedThreadId: string | null;
+}
+
 export interface LeadTabRecord {
   readonly id: string;
   readonly title: string;
@@ -343,6 +350,18 @@ export const buabotApi = {
       body: JSON.stringify(input),
     }),
 
+  pressKeyInDesktop: (id: string, keys: string) =>
+    apiJson<Record<string, unknown>>(`/bots/${encodeURIComponent(id)}/desktop/key`, {
+      method: "POST",
+      body: JSON.stringify({ keys }),
+    }),
+
+  browserNavigateInDesktop: (id: string, url: string) =>
+    apiJson<Record<string, unknown>>(`/bots/${encodeURIComponent(id)}/desktop/browser/navigate`, {
+      method: "POST",
+      body: JSON.stringify({ url }),
+    }),
+
   execInDesktop: (id: string, command: string) =>
     apiJson<{ readonly stdout?: string; readonly stderr?: string; readonly returncode?: number }>(
       `/bots/${encodeURIComponent(id)}/desktop/exec`,
@@ -509,10 +528,24 @@ export const buabotApi = {
       readonly ok: boolean;
       readonly imported: number;
       readonly total: number;
+      readonly syncedProfiles?: number;
       readonly domains: ReadonlyArray<string>;
     }>("/passwords/import-csv", {
       method: "POST",
       body: JSON.stringify({ csv }),
+    }),
+
+  getLeadWorkspace: () =>
+    apiJson<{ readonly workspace: LeadFinderWorkspaceRecord }>("/leads/workspace"),
+
+  linkLeadWorkspace: (link: {
+    readonly linkedEnvironmentId: string | null;
+    readonly linkedProjectId: string | null;
+    readonly linkedThreadId: string | null;
+  }) =>
+    apiJson<{ readonly workspace: LeadFinderWorkspaceRecord }>("/leads/workspace", {
+      method: "PATCH",
+      body: JSON.stringify(link),
     }),
 
   listLeadTabs: () => apiJson<{ readonly tabs: ReadonlyArray<LeadTabRecord> }>("/leads/tabs"),
