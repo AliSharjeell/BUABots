@@ -9,11 +9,7 @@ import * as Effect from "effect/Effect";
 import type { BrowserContext, Page } from "playwright-core";
 import { browserFiles, resolveAttachment } from "./browserFiles.ts";
 import type { BotRecord } from "./BuabotStore.ts";
-import {
-  mergeIntoSharedCookiesVault,
-  readSharedCookies,
-  type SharedBrowserCookie,
-} from "./sharedBrowserCookies.ts";
+import { syncCookiesBidirectional, type SharedBrowserCookie } from "./sharedBrowserCookies.ts";
 
 const load = NodeModule.createRequire(import.meta.url);
 type Command = Record<string, unknown>;
@@ -76,6 +72,8 @@ async function launch(
       deviceScaleFactor: 2 / 3,
       acceptDownloads: false,
       args: [
+        "--headless=new",
+        "--disable-blink-features=AutomationControlled",
         "--disable-extensions-except=" + extension,
         "--load-extension=" + extension,
         "--disable-sync",
@@ -89,6 +87,9 @@ async function launch(
     },
   );
   try {
+    await context.addInitScript(() => {
+      Object.defineProperty(navigator, "webdriver", { get: () => undefined });
+    });
     await injectCookiesSafely(context, initialCookies);
     const first = context.pages()[0] ?? (await context.newPage());
     const sw =
@@ -300,8 +301,7 @@ export const makeWindowsSpaces = Effect.fn("WindowsSpaces.make")(function* (root
   const syncCookiesFrom = async (sourceBotId: string, sourceContext: BrowserContext) => {
     const now = nowSeconds();
     const live = await sourceContext.cookies().catch(() => []);
-    if (live.length === 0) return readSharedCookies(cookieVaultPath, now);
-    const merged = mergeIntoSharedCookiesVault(cookieVaultPath, live, now);
+    const merged = syncCookiesBidirectional(cookieVaultPath, live, now, platform === "win32");
     for (const [otherId, other] of spaces.entries()) {
       if (otherId === sourceBotId || other.busy) continue;
       await injectCookiesSafely(other.context, merged);
@@ -316,8 +316,7 @@ export const makeWindowsSpaces = Effect.fn("WindowsSpaces.make")(function* (root
       const live = await other.context.cookies().catch(() => []);
       collected.push(...live);
     }
-    if (collected.length === 0) return readSharedCookies(cookieVaultPath, now);
-    return mergeIntoSharedCookiesVault(cookieVaultPath, collected, now);
+    return syncCookiesBidirectional(cookieVaultPath, collected, now, platform === "win32");
   };
 
   const current = (bot: BotRecord) => {

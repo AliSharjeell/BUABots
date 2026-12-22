@@ -99,3 +99,51 @@ export function mergeIntoSharedCookiesVault(
   writeSharedCookies(vaultPath, merged);
   return merged;
 }
+
+export function resolveWslSharedCookiesVaultPath(isWindows: boolean): string | null {
+  if (!isWindows) return null;
+  const distros = ["Ubuntu", "Ubuntu-24.04", "Ubuntu-22.04", "Debian"];
+  for (const distro of distros) {
+    const homeRoot = `\\\\wsl.localhost\\${distro}\\home`;
+    try {
+      if (!NodeFS.existsSync(homeRoot)) continue;
+      for (const user of NodeFS.readdirSync(homeRoot)) {
+        const candidate = NodePath.join(
+          homeRoot,
+          user,
+          ".agent-gui-terminal",
+          "profiles",
+          "master",
+          "shared-cookies.json",
+        );
+        if (NodeFS.existsSync(NodePath.dirname(candidate))) {
+          return candidate;
+        }
+      }
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+export function syncCookiesBidirectional(
+  localVaultPath: string,
+  incoming: readonly unknown[],
+  nowSeconds?: number,
+  isWindows = false,
+): SharedBrowserCookie[] {
+  const wslVault = resolveWslSharedCookiesVaultPath(isWindows);
+  const localExisting = readSharedCookies(localVaultPath, nowSeconds);
+  const wslExisting = wslVault ? readSharedCookies(wslVault, nowSeconds) : [];
+  const merged = mergeSharedCookies([...wslExisting, ...localExisting], incoming, nowSeconds);
+  writeSharedCookies(localVaultPath, merged);
+  if (wslVault) {
+    try {
+      writeSharedCookies(wslVault, merged);
+    } catch {
+      // Ignore transient WSL filesystem unavailability.
+    }
+  }
+  return merged;
+}
