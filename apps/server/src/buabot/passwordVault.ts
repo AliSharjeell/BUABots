@@ -96,6 +96,7 @@ export function parsePasswordsCsv(
   const out: ImportedPasswordEntry[] = [];
   for (const row of rows.slice(1)) {
     const url = (urlIdx >= 0 ? (row[urlIdx] ?? "") : "").trim();
+    if (url && /^(?:chrome|about|moz-extension|edge):\/\//i.test(url)) continue;
     const name = (nameIdx >= 0 ? (row[nameIdx] ?? "") : "").trim() || extractDomain(url);
     const username = (userIdx >= 0 ? (row[userIdx] ?? "") : "").trim();
     const password = (row[passIdx] ?? "").trim();
@@ -104,7 +105,7 @@ export function parsePasswordsCsv(
     out.push({
       id: `pw_${NodeCrypto.randomBytes(5).toString("hex")}`,
       name,
-      url: url || `https://${domain}`,
+      url: url || `https://${domain}/`,
       domain,
       username,
       password,
@@ -136,16 +137,27 @@ function buildSignonRealm(rawUrl: string, domain: string): string {
 }
 
 const WSL_LOGIN_DATA_SYNC_SCRIPT = `
-import base64, glob, json, os, sqlite3, sys, time
+import base64, csv, glob, json, os, sqlite3, sys, time
 
 payload = json.loads(sys.stdin.read())
 entries = payload.get("entries") or []
 profiles_root = os.path.expanduser("~/.agent-gui-terminal/profiles")
 os.makedirs(os.path.join(profiles_root, "master", "Default"), exist_ok=True)
+
+# Save a Chrome-compatible CSV copy inside master as well.
+csv_out = os.path.join(profiles_root, "master", "chrome-passwords.csv")
+try:
+    with open(csv_out, "w", encoding="utf-8", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["name", "url", "username", "password", "note"])
+        for item in entries:
+            w.writerow([item.get("name") or "", item["origin_url"], item["username"], item.get("raw_password") or "", ""])
+    os.chmod(csv_out, 0o600)
+except Exception:
+    pass
+
 targets = set(glob.glob(os.path.join(profiles_root, "*", "Default", "Login Data")))
-master_db = os.path.join(profiles_root, "master", "Default", "Login Data")
-if os.path.isfile(master_db):
-    targets.add(master_db)
+targets.update(glob.glob(os.path.join(profiles_root, "*", "Default", "Login Data For Account")))
 
 chrome_epoch_us = int((time.time() + 11644473600) * 1_000_000)
 synced_profiles = 0
@@ -155,12 +167,13 @@ for db_path in sorted(targets):
     if not os.path.isfile(db_path) or os.path.getsize(db_path) == 0:
         continue
     try:
-        conn = sqlite3.connect(db_path, timeout=2.5)
+        conn = sqlite3.connect(db_path, timeout=3.0)
         cols = [r[1] for r in conn.execute("PRAGMA table_info(logins)").fetchall()]
         if not {"origin_url", "username_value", "password_value", "signon_realm"}.issubset(set(cols)):
             conn.close()
             continue
         col_set = set(cols)
+        profile_rows = 0
         for item in entries:
             origin_url = item["origin_url"]
             signon_realm = item["signon_realm"]
@@ -194,6 +207,14 @@ for db_path in sorted(targets):
                 "date_last_used": chrome_epoch_us,
                 "moving_blocked_for": b"",
                 "date_password_modified": chrome_epoch_us,
+                "sender_email": "",
+                "sender_name": "",
+                "date_received": 0,
+                "sharing_notification_displayed": 0,
+                "keychain_identifier": b"",
+                "sender_profile_image_url": "",
+                "date_last_filled": 0,
+                "actor_login_approved": 0,
             }
             use_cols = [c for c in values.keys() if c in col_set]
             placeholders = ", ".join("?" for _ in use_cols)
@@ -202,10 +223,24 @@ for db_path in sorted(targets):
                 f"INSERT OR REPLACE INTO logins ({col_sql}) VALUES ({placeholders})",
                 [values[c] for c in use_cols],
             )
-            synced_rows += 1
+            profile_rows += 1
         conn.commit()
         conn.close()
+        synced_rows += profile_rows
         synced_profiles += 1
+
+        # Enable Chrome built-in Password Manager in this profile's Preferences.
+        prefs_path = os.path.join(os.path.dirname(db_path), "Preferences")
+        try:
+            prefs = json.load(open(prefs_path, "r", encoding="utf-8")) if os.path.isfile(prefs_path) else {}
+            prefs["credentials_enable_service"] = True
+            prof = prefs.setdefault("profile", {})
+            if isinstance(prof, dict):
+                prof["password_manager_enabled"] = True
+            with open(prefs_path, "w", encoding="utf-8") as pfh:
+                json.dump(prefs, pfh)
+        except Exception:
+            pass
     except Exception:
         pass
 
@@ -217,13 +252,17 @@ function syncPasswordsIntoWslChromium(entries: ReadonlyArray<ImportedPasswordEnt
 } {
   if (entries.length === 0) return { syncedProfiles: 0 };
   const payload = {
-    entries: entries.map((entry) => ({
-      name: entry.name,
-      origin_url: entry.url || `https://${entry.domain}/`,
-      signon_realm: buildSignonRealm(entry.url, entry.domain),
-      username: entry.username,
-      password_b64: encryptChromiumBasicV10(entry.password),
-    })),
+    entries: entries.map((entry) => {
+      const realm = buildSignonRealm(entry.url, entry.domain);
+      return {
+        name: entry.name,
+        origin_url: realm,
+        signon_realm: realm,
+        username: entry.username,
+        raw_password: entry.password,
+        password_b64: encryptChromiumBasicV10(entry.password),
+      };
+    }),
   };
   try {
     const isWin = NodePath.sep === "\\";
@@ -234,7 +273,7 @@ function syncPasswordsIntoWslChromium(entries: ReadonlyArray<ImportedPasswordEnt
     const out = NodeChildProcess.execFileSync(cmd, args, {
       input: JSON.stringify(payload),
       encoding: "utf8",
-      timeout: 12_000,
+      timeout: 20_000,
       windowsHide: true,
     });
     const parsed = JSON.parse(out.trim() || "{}") as { readonly syncedProfiles?: number };
