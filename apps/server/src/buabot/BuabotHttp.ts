@@ -1,6 +1,5 @@
 import { AuthAccessWriteScope } from "@t3tools/contracts";
 import { EnvironmentAuth } from "../auth/EnvironmentAuth.ts";
-import { makeWindowsSpaces } from "./windowsSpaces.ts";
 import { makeConnections } from "./BrowserConnections.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Clock from "effect/Clock";
@@ -246,51 +245,6 @@ const runBotSlashCommand = Effect.fn("BuabotHttp.runBotSlashCommand")(function* 
   };
 });
 
-const windowsTool = {
-  name: "windows",
-  description:
-    "Control only this bot's private browser. Open a web tab, list or switch tabs. Use fractional preview coordinates and signed wheel ticks. files lists recent local items. upload needs an authorized folder, exact name and destination origin.",
-  inputSchema: {
-    type: "object",
-    required: ["op"],
-    properties: {
-      op: {
-        type: "string",
-        enum: [
-          "open",
-          "switch",
-          "list",
-          "shot",
-          "click",
-          "scroll",
-          "key",
-          "type",
-          "files",
-          "upload",
-          "close",
-          "navigate",
-          "back",
-          "forward",
-          "reload",
-        ],
-      },
-      folder: { type: "string", enum: ["downloads", "desktop", "workspace"] },
-      kind: { type: "string" },
-      name: { type: "string" },
-      origin: { type: "string" },
-      selector: { type: "string" },
-      app: { type: "string" },
-      url: { type: "string" },
-      id: { type: "integer" },
-      x: { type: "number" },
-      y: { type: "number" },
-      delta: { type: "integer" },
-      key: { type: "string" },
-      text: { type: "string" },
-    },
-  },
-};
-
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
@@ -306,8 +260,6 @@ export const layer = Layer.unwrap(
     const passwords = createPasswordVault(config.stateDir, nowIso);
     const auth = yield* EnvironmentAuth;
     const connections = yield* makeConnections();
-    const windows = yield* makeWindowsSpaces(config.stateDir);
-    yield* Effect.addFinalizer(() => Effect.promise(windows.close));
     const agui = yield* makeAguiBridge(aguiUrl);
     const httpClient = yield* HttpClient.HttpClient;
 
@@ -1002,17 +954,12 @@ export const layer = Layer.unwrap(
 
       if (method === "GET" && subPath === "/bots") {
         const bots = yield* store.list();
-        const guisRes = bots.some((bot) => bot.desktop.osPlatform !== "windows-native")
-          ? yield* agui.listGuis()
-          : { ok: false, guis: [], resources: undefined };
+        const guisRes = yield* agui.listGuis();
         const guiByName = new Map(guisRes.guis.map((g) => [g.name, g]));
         return jsonResponse({
           bots: bots.map((bot) => ({
             ...bot,
-            liveDesktop:
-              bot.desktop.osPlatform === "windows-native"
-                ? windows.current(bot)
-                : (guiByName.get(bot.desktop.sessionName) ?? null),
+            liveDesktop: guiByName.get(bot.desktop.sessionName) ?? null,
           })),
           aguiReachable: guisRes.ok,
           resources: guisRes.resources ?? null,
@@ -1034,11 +981,6 @@ export const layer = Layer.unwrap(
             ? { desktop: body.desktop as Partial<BotDesktopConfig> }
             : {}),
         });
-        if (created.desktop.osPlatform === "windows-native") {
-          if (created.desktop.autoStart)
-            yield* Effect.promise(() => windows.run(created, { op: "start" }));
-          return jsonResponse({ bot: { ...created, liveDesktop: windows.current(created) } }, 201);
-        }
         if (created.desktop.autoStart) {
           yield* agui.spawnGui({
             name: created.desktop.sessionName,
@@ -1047,7 +989,7 @@ export const layer = Layer.unwrap(
             height: created.desktop.height,
             url: created.desktop.defaultUrl,
             browser: created.desktop.browser,
-            lite: created.desktop.lite,
+            lite: false,
           });
         }
         const liveDesktop = yield* agui.getGui(created.desktop.sessionName);
@@ -1065,65 +1007,6 @@ export const layer = Layer.unwrap(
         return jsonResponse({ error: `Bot '${botId}' not found` }, 404);
       }
 
-      const native = bot.desktop.osPlatform === "windows-native";
-      const host = (command: unknown) => Effect.promise(() => windows.run(bot, command));
-      if (native && rest.startsWith("/desktop/") && method === "POST") {
-        if (rest === "/desktop/input") {
-          const body = yield* readJsonBody(request);
-          if (
-            typeof body.op !== "string" ||
-            ![
-              "open",
-              "navigate",
-              "switch",
-              "click",
-              "scroll",
-              "type",
-              "key",
-              "back",
-              "forward",
-              "reload",
-              "close",
-              "files",
-              "upload",
-            ].includes(body.op)
-          )
-            return jsonResponse({ error: "Unknown browser input" }, 400);
-          const result = yield* Effect.promise(() => windows.run(bot, body, true));
-          return jsonResponse(result, result.error ? 409 : 200);
-        }
-        const op =
-          rest === "/desktop/start"
-            ? "start"
-            : rest === "/desktop/stop"
-              ? "stop"
-              : rest === "/desktop/need-human"
-                ? "pause"
-                : rest === "/desktop/resume"
-                  ? "resume"
-                  : rest === "/desktop/preview"
-                    ? "shot"
-                    : null;
-        if (!op) return jsonResponse({ error: "Use the Windows workspace commands." }, 400);
-        const reply =
-          op === "shot"
-            ? yield* Effect.promise(() => windows.run(bot, { op }, true))
-            : yield* host({ op });
-        if (reply.error) return jsonResponse(reply, 409);
-        return jsonResponse(op === "shot" ? reply : { ok: true, desktop: windows.current(bot) });
-      }
-      if (native && method === "GET") {
-        const desktop = windows.current(bot);
-        if (rest === "/desktop")
-          return jsonResponse({
-            desktop,
-            running: !!desktop,
-            sessionName: bot.desktop.sessionName,
-          });
-        if (!rest) return jsonResponse({ bot: { ...bot, liveDesktop: desktop } });
-        if (rest.startsWith("/desktop/"))
-          return jsonResponse({ error: "Use authenticated Windows preview." }, 404);
-      }
       if (rest === "/browser/agent" && method === "POST") {
         if (!store.canDrive(botId, request.headers["x-bot-access"]))
           return jsonResponse({ error: "Invalid workspace" }, 403);
@@ -1135,46 +1018,6 @@ export const layer = Layer.unwrap(
               .recall(bot, params)
               .pipe(Effect.orElseSucceed(() => ({ error: "Unable to read this bot's chat." }))),
           );
-        }
-        if (native) {
-          if (windows.current(bot)?.human_needed)
-            return jsonResponse({ error: "User has control" }, 409);
-          if (name === "start" || name === "stop") return jsonResponse(yield* host({ op: name }));
-          if (name === "windows") {
-            if (
-              !params ||
-              typeof params !== "object" ||
-              !("op" in params) ||
-              typeof params.op !== "string" ||
-              ![
-                "shot",
-                "list",
-                "open",
-                "switch",
-                "click",
-                "scroll",
-                "type",
-                "key",
-                "files",
-                "upload",
-                "close",
-                "navigate",
-                "back",
-                "forward",
-                "reload",
-              ].includes(params.op)
-            )
-              return jsonResponse({ error: "Unknown Windows action" }, 400);
-            return jsonResponse(yield* host(params));
-          }
-          if (name === "snapshot")
-            return jsonResponse(
-              yield* host({
-                op: "shot",
-                height:
-                  params && typeof params === "object" && "height" in params ? params.height : 480,
-              }),
-            );
         }
         if (name === "snapshot") {
           const height =
@@ -1324,47 +1167,6 @@ export const layer = Layer.unwrap(
           return jsonResponse(reply);
         }
         if (name === "start" || name === "stop") {
-          const requestedMode =
-            params && typeof params === "object" && "mode" in params
-              ? String(params.mode ?? "").toLowerCase()
-              : "";
-          if (name === "start" && (requestedMode === "browser" || requestedMode === "desktop")) {
-            const targetOs = requestedMode === "browser" ? "windows-native" : "linux";
-            if ((bot.desktop.osPlatform ?? "linux") !== targetOs) {
-              if (targetOs === "windows-native") {
-                yield* agui.stopGui(bot.desktop.sessionName);
-              } else {
-                yield* host({ op: "stop" });
-              }
-              const updated = yield* store.update(bot.id, {
-                desktop: { ...bot.desktop, osPlatform: targetOs },
-              });
-              const activeBot = updated ?? {
-                ...bot,
-                desktop: { ...bot.desktop, osPlatform: targetOs },
-              };
-              if (targetOs === "windows-native") {
-                return jsonResponse(
-                  yield* Effect.promise(() => windows.run(activeBot, { op: "start" })),
-                );
-              }
-              const spawned = yield* agui.spawnGui({
-                name: activeBot.desktop.sessionName,
-                width: activeBot.desktop.width,
-                height: activeBot.desktop.height,
-                browser: activeBot.desktop.browser,
-                lite: activeBot.desktop.lite,
-                url: activeBot.desktop.defaultUrl,
-                agentId: activeBot.id,
-              });
-              return jsonResponse(
-                spawned.ok ? { value: "Started desktop" } : { error: spawned.error },
-              );
-            }
-          }
-          if (native) {
-            return jsonResponse(yield* host({ op: name }));
-          }
           const current = yield* agui.getGui(bot.desktop.sessionName);
           if (current?.lease?.agent_id && current.lease.agent_id !== bot.id)
             return jsonResponse({ error: "This desktop has another active lease." }, 409);
@@ -1379,7 +1181,7 @@ export const layer = Layer.unwrap(
             width: bot.desktop.width,
             height: bot.desktop.height,
             browser: bot.desktop.browser,
-            lite: bot.desktop.lite,
+            lite: false,
             url: bot.desktop.defaultUrl,
             agentId: bot.id,
           });
@@ -1391,9 +1193,7 @@ export const layer = Layer.unwrap(
             : name === "catalog"
               ? { op: "catalog" }
               : { op: "tool", args: { name, params, observe: observe === true } };
-        const reply = native ? yield* host(call) : yield* connections.call(bot, agui, call);
-        if (native && name === "catalog" && Array.isArray(reply.value))
-          return jsonResponse({ value: [windowsTool, ...reply.value] });
+        const reply = yield* connections.call(bot, agui, call);
         // Direct scripts sometimes expect an MCP envelope. Keep the legacy value for installed helpers.
         return jsonResponse(
           call.op === "tool" && Array.isArray(reply.value) && observe === undefined
@@ -1404,8 +1204,6 @@ export const layer = Layer.unwrap(
       if (rest === "/connections" && method === "POST") {
         const body = yield* readJsonBody(request);
         const action = body.action;
-        if (native && (action === "pair" || action === "preview"))
-          return jsonResponse({ error: "The bot uses its own browser." }, 409);
         if (action === "pair") return jsonResponse({ code: yield* connections.pair(botId) });
         if (action === "disconnect") yield* connections.disconnect(botId);
         if (action === "whatsapp") {
@@ -1431,19 +1229,13 @@ export const layer = Layer.unwrap(
               includeFrames: name === "read" || name === "stop" || name === "cancel",
             },
           };
-          return jsonResponse(
-            native
-              ? yield* host({ op: "workflow", args })
-              : yield* connections.call(bot, agui, { op: "workflow", args }),
-          );
+          return jsonResponse(yield* connections.call(bot, agui, { op: "workflow", args }));
         }
         if (action === "run") {
-          const result = native
-            ? yield* host({ op: "workflow", args: { name: "read" } })
-            : yield* connections.call(bot, agui, {
-                op: "workflow",
-                args: { name: "read" },
-              });
+          const result = yield* connections.call(bot, agui, {
+            op: "workflow",
+            args: { name: "read" },
+          });
           const value = result.value as { example?: string } | undefined;
           if (!value?.example) return jsonResponse({ error: "Save a workflow first." }, 400);
           const answer = yield* connections
@@ -1451,10 +1243,7 @@ export const layer = Layer.unwrap(
             .pipe(Effect.orElseSucceed(() => "Could not start this bot. Check its chat."));
           return jsonResponse({ answer });
         }
-        return jsonResponse({
-          ...connections.status(botId),
-          ...(native ? { personal: false } : {}),
-        });
+        return jsonResponse(connections.status(botId));
       }
 
       if (rest === "" && method === "GET") {
@@ -1468,19 +1257,12 @@ export const layer = Layer.unwrap(
       ) {
         const body = yield* readJsonBody(request);
         const updated = yield* store.update(botId, body as Parameters<typeof store.update>[1]);
-        if (native && updated?.desktop.osPlatform !== "windows-native") yield* host({ op: "stop" });
-        const liveDesktop =
-          updated?.desktop.osPlatform === "windows-native"
-            ? windows.current(updated)
-            : updated
-              ? yield* agui.getGui(updated.desktop.sessionName)
-              : null;
+        const liveDesktop = updated ? yield* agui.getGui(updated.desktop.sessionName) : null;
         return jsonResponse({ bot: updated ? { ...updated, liveDesktop } : null });
       }
 
       if ((rest === "" && method === "DELETE") || (rest === "/delete" && method === "POST")) {
-        if (native) yield* host({ op: "stop" });
-        else yield* agui.stopGui(bot.desktop.sessionName);
+        yield* agui.stopGui(bot.desktop.sessionName);
         connections.unlink(botId);
         yield* connections.disconnect(botId);
         yield* store.remove(botId);
@@ -1488,7 +1270,6 @@ export const layer = Layer.unwrap(
       }
 
       if (rest === "/messages" && method === "POST") {
-        if (native) return jsonResponse({ error: "Use the Windows workspace in bot chat." }, 400);
         const body = yield* readJsonBody(request);
         const content = typeof body.content === "string" ? body.content.trim() : "";
         if (!content) {
