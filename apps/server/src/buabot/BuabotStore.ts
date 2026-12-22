@@ -255,7 +255,7 @@ function buildBotAgentsMarkdown(bot: BotRecord): string {
   return [
     `# ${bot.name} (${bot.role})`,
     "",
-    `You are **${bot.name}**, a BUA Bots autonomous computer-use agent operating your own live ${osLabel} (\`${session}\`).`,
+    `You are **${bot.name}**, a BUA Spaces autonomous computer-use agent operating your own live ${osLabel} (\`${session}\`).`,
     "The user is watching your live workspace right beside this chat in real time.",
     "",
     "## Bot Instructions",

@@ -89,7 +89,7 @@ export class DesktopEnvironment extends Context.Service<
   }
 >()("@t3tools/desktop/app/DesktopEnvironment") {}
 
-const APP_BASE_NAME = "BUA Bots";
+const APP_BASE_NAME = "BUA Spaces";
 
 function resolveDesktopAppStageLabel(input: {
   readonly isDevelopment: boolean;
