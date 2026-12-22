@@ -204,6 +204,16 @@ function BotCreatorForm({
       setSubmitError(gt`Please give your bot a name.`);
       return;
     }
+    if (
+      editingBot?.liveDesktop &&
+      editingBot.desktop.osPlatform !== "windows-native" &&
+      osPlatform === "windows-native"
+    ) {
+      setSubmitError(
+        gt`Stop the running mini-desktop before switching to Windows so it won't keep using memory.`,
+      );
+      return;
+    }
     const [wRaw, hRaw] = resolutionKey.split("x");
     const width = Number(wRaw) || 1280;
     const height = Number(hRaw) || 800;
@@ -559,7 +569,7 @@ function BotCreatorForm({
                           ? {
                               id: osId,
                               label: gt`Linux (WSL2 / X11)`,
-                              subtitle: gt`Fastest · OpenBUA + Linux apps`,
+                              subtitle: gt`OpenBUA + Linux apps`,
                             }
                           : osId === "windows-native"
                             ? {
