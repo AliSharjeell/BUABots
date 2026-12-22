@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Glass } from "glisse";
 import { T, useGT } from "gt-react";
 import { HandIcon, MonitorIcon, PlayIcon, SquareIcon } from "lucide-react";
@@ -37,9 +37,13 @@ function buildLiveNovncUrl(rawUrl: string | undefined, port: number | undefined)
 export function MiniDesktopPreview({
   bot,
   isResizing = false,
+  headerActions,
+  headerDrawer,
 }: {
   readonly bot: BotRecord;
   readonly isResizing?: boolean;
+  readonly headerActions?: ReactNode;
+  readonly headerDrawer?: ReactNode;
 }) {
   const gt = useGT();
   const startDesktop = useBotStore((s) => s.startDesktop);
@@ -260,7 +264,7 @@ export function MiniDesktopPreview({
         await buabotApi.resumeHuman(bot.id);
         showNotice(gt`Handed control back to bot`);
       } else {
-        await buabotApi.needHuman(bot.id, gt`Manual takeover from BUA Bots`);
+        await buabotApi.needHuman(bot.id, gt`Manual takeover from BUA Spaces`);
         showNotice(gt`Paused bot for human control`);
       }
       await refreshBotDesktop(bot.id);
@@ -271,9 +275,9 @@ export function MiniDesktopPreview({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
-      {/* Single-line Mini-Desktop Header: session info on left, Take Control + Stop on right */}
-      <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
-        <div className="flex min-w-0 items-center gap-2">
+      {/* Unified Single-Row Desktop Header: session info + Workflows/Devices/Connections + Start/Take Control/Stop */}
+      <div className="flex items-center justify-between gap-2 overflow-x-auto border-b border-border px-3 py-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
           <span
             className={`size-2 shrink-0 rounded-full ${
               !isRunning
@@ -284,20 +288,21 @@ export function MiniDesktopPreview({
             }`}
           />
           <MonitorIcon className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="truncate font-mono text-xs font-medium text-foreground">
+          <span className="truncate font-mono text-2xs font-medium text-foreground">
             {bot.desktop.sessionName}
           </span>
-          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-2xs text-muted-foreground">
+          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-3xs text-muted-foreground">
             {osLabel}
           </span>
           {typeof desktop?.rss_mb === "number" ? (
-            <span className="hidden shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-2xs text-muted-foreground lg:inline">
+            <span className="hidden shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-3xs text-muted-foreground xl:inline">
               {`${Math.round(desktop.rss_mb)} MiB`}
             </span>
           ) : null}
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {headerActions}
           {isRunning ? (
             <>
               <button
@@ -335,15 +340,17 @@ export function MiniDesktopPreview({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleStartDesktop()}
-                className="buabot-glass-pill flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-foreground disabled:opacity-50"
+                className="buabot-glass-pill flex items-center gap-1 rounded-full px-2.5 py-1 text-2xs font-medium text-foreground disabled:opacity-50"
               >
                 <PlayIcon className="size-3" />
-                {busy ? <T>Booting...</T> : <T>Start Mini-Desktop</T>}
+                {busy ? <T>Booting...</T> : <T>Start</T>}
               </button>
             </Glass>
           )}
         </div>
       </div>
+
+      {headerDrawer}
 
       {actionNotice ? (
         <div className="border-b border-border bg-muted/40 px-3 py-1 text-2xs text-muted-foreground">
