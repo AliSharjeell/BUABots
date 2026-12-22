@@ -42,7 +42,6 @@ import {
 import { BackgroundThreadAnnouncer } from "./BackgroundThreadAnnouncer";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import { BotCreatorModal } from "../bots/BotCreatorModal";
-import { GmailConnectModal } from "../bots/GmailConnectModal";
 import { BotSidebar } from "../bots/BotSidebar";
 import { RecentThreadSwitcher } from "./recentThreads/RecentThreadSwitcher";
 import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
@@ -509,7 +508,6 @@ export function AppSidebarLayout({
         ) : null}
         {children}
         <BotCreatorModal />
-        <GmailConnectModal />
         <BackgroundThreadAnnouncer />
         <RecentThreadSwitcher />
         <SidebarControl showSidebar={showSidebar} />
