@@ -2,6 +2,14 @@
 
 Open a bot's chat, choose a model that can run workspace commands, and choose where it should browse. You can switch back to the mini-desktop at any time.
 
+## Use your Windows desktop without WSL
+
+On a Windows host with agui installed, stop the bot's running Linux desktop. Edit the bot, choose **Mini-Desktop → Windows host**, save and start the desktop. The bot opens a new window of the default browser on the computer running BUABot. New windows share that Windows account and browser profile. They can take focus and move your pointer. This mode does not provide a sandbox or a separate Windows login.
+
+Ask the bot to open File Explorer or another supported browser window. Use **Take Control** to pause agent input and the native preview, then **Hand Back** to resume. **Stop** detaches the bot and leaves its windows open. Close unused windows yourself to release their memory.
+
+Zen uses native screenshot and pointer controls. Pair Chrome below to use OpenBUA's DOM tools and local action sequences. **Show paired Chrome** and **Show Windows host** change the preview. Tell the bot which window to use. The two browsers do not share logins.
+
 ## Use your signed-in Chrome
 
 1. Build [OpenBUA](https://github.com/AliSharjeell/OpenBUA) with `npm ci` and `npm run build`. In `chrome://extensions`, enable Developer mode and load the unpacked `dist` folder. Reload an existing unpacked installation after rebuilding.
