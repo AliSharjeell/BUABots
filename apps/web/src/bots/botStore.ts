@@ -5,12 +5,14 @@ import {
   type AguiResources,
   type BotAvatarConfig,
   type BotAvatarMaterial,
+  type BotDesktopOs,
   type BotRecord,
   type CreateBotPayload,
   type LiveDesktopSession,
 } from "./types";
 
-export type WorkspaceLayoutMode = "chat" | "split" | "desktop";
+export type WorkspaceLayoutMode = "chat" | "split" | "browser" | "desktop";
+export type MainPanelMode = "bot" | "gmail" | "spaces" | "auth";
 
 export interface ServiceLoginSession {
   readonly id: string;
@@ -18,6 +20,7 @@ export interface ServiceLoginSession {
   readonly url: string;
   readonly sessionName: string;
   readonly desktop: LiveDesktopSession | null;
+  readonly error?: string | null;
 }
 
 const RANDOM_BOT_NAMES = [
@@ -102,9 +105,9 @@ interface BotStoreState {
   creatorOpen: boolean;
   editingBotId: string | null;
   workspaceLayout: WorkspaceLayoutMode;
+  mainPanelMode: MainPanelMode;
   serviceLogin: ServiceLoginSession | null;
   serviceLoginBusyId: string | null;
-  gmailModalOpen: boolean;
   quickCreating: boolean;
   desktopBusyBotIds: Record<string, boolean>;
   sendingBotIds: Record<string, boolean>;
@@ -112,11 +115,14 @@ interface BotStoreState {
   refreshBots: (silent?: boolean) => Promise<void>;
   selectBot: (id: string | null) => void;
   setWorkspaceLayout: (layout: WorkspaceLayoutMode) => void;
-  setGmailModalOpen: (open: boolean) => void;
+  openGmailView: () => void;
+  openSpacesOverview: () => void;
+  returnToBotWorkspace: () => void;
   openCreator: (editingBotId?: string | null) => void;
   closeCreator: () => void;
   createBot: (payload: CreateBotPayload) => Promise<BotRecord>;
   quickCreateBot: () => Promise<BotRecord>;
+  switchBotRuntimeMode: (id: string, targetOs: BotDesktopOs, autoBoot?: boolean) => Promise<void>;
   openServiceLogin: (service: {
     readonly id: string;
     readonly label: string;
@@ -172,9 +178,9 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
   creatorOpen: false,
   editingBotId: null,
   workspaceLayout: "split",
+  mainPanelMode: "bot",
   serviceLogin: null,
   serviceLoginBusyId: null,
-  gmailModalOpen: false,
   quickCreating: false,
   desktopBusyBotIds: {},
   sendingBotIds: {},
@@ -210,18 +216,27 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
 
   selectBot: (id) => {
     writeStoredSelectedBotId(id);
-    set({ selectedBotId: id, serviceLogin: null });
+    set({ selectedBotId: id, mainPanelMode: "bot", serviceLogin: null });
   },
 
   setWorkspaceLayout: (layout) => {
     set({
       workspaceLayout: layout,
-      ...(layout !== "desktop" ? { serviceLogin: null } : {}),
+      mainPanelMode: "bot",
+      serviceLogin: null,
     });
   },
 
-  setGmailModalOpen: (open) => {
-    set({ gmailModalOpen: open });
+  openGmailView: () => {
+    set({ mainPanelMode: "gmail", serviceLogin: null });
+  },
+
+  openSpacesOverview: () => {
+    set({ mainPanelMode: "spaces", serviceLogin: null });
+  },
+
+  returnToBotWorkspace: () => {
+    set({ mainPanelMode: "bot", serviceLogin: null });
   },
 
   openCreator: (editingBotId = null) => {
@@ -238,6 +253,7 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
     set((state) => ({
       bots: [bot, ...state.bots],
       selectedBotId: bot.id,
+      mainPanelMode: "bot",
       creatorOpen: false,
       editingBotId: null,
     }));
@@ -266,26 +282,64 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
           autoStart: false,
         },
       });
-      set({ workspaceLayout: "split", serviceLogin: null });
+      set({ workspaceLayout: "split", mainPanelMode: "bot", serviceLogin: null });
       return created;
     } finally {
       set({ quickCreating: false });
     }
   },
 
+  switchBotRuntimeMode: async (id, targetOs, autoBoot = true) => {
+    const bot = get().bots.find((b) => b.id === id);
+    if (!bot) return;
+    set((state) => ({
+      desktopBusyBotIds: { ...state.desktopBusyBotIds, [id]: true },
+      error: null,
+    }));
+    try {
+      const currentOs = bot.desktop.osPlatform ?? "linux";
+      if (currentOs !== targetOs) {
+        if (bot.liveDesktop) {
+          await buabotApi.stopDesktop(id).catch(() => {});
+        }
+        await get().updateBot(id, {
+          desktop: { ...bot.desktop, osPlatform: targetOs },
+        });
+      }
+      if (autoBoot) {
+        const latest = get().bots.find((b) => b.id === id);
+        if (!latest?.liveDesktop || currentOs !== targetOs) {
+          const res = await buabotApi.startDesktop(id);
+          set((state) => ({
+            bots: state.bots.map((item) =>
+              item.id === id ? { ...item, liveDesktop: res.desktop } : item,
+            ),
+          }));
+        }
+      }
+    } catch (error) {
+      set({ error: error instanceof Error ? error.message : String(error) });
+    } finally {
+      set((state) => ({
+        desktopBusyBotIds: { ...state.desktopBusyBotIds, [id]: false },
+      }));
+    }
+  },
+
   openServiceLogin: async (service) => {
     set({ serviceLoginBusyId: service.id, error: null });
+    set({
+      mainPanelMode: "auth",
+      serviceLogin: {
+        id: service.id,
+        label: service.label,
+        url: service.url,
+        sessionName: "buabot-auth-space",
+        desktop: get().serviceLogin?.desktop ?? null,
+        error: null,
+      },
+    });
     try {
-      set({
-        workspaceLayout: "desktop",
-        serviceLogin: {
-          id: service.id,
-          label: service.label,
-          url: service.url,
-          sessionName: "buabot-auth-space",
-          desktop: get().serviceLogin?.desktop ?? null,
-        },
-      });
       const res = await buabotApi.openAuthSpace({ url: service.url, label: service.label });
       set({
         serviceLogin: {
@@ -294,10 +348,15 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
           url: service.url,
           sessionName: res.sessionName,
           desktop: res.desktop,
+          error: null,
         },
       });
     } catch (error) {
-      set({ error: error instanceof Error ? error.message : String(error) });
+      const msg = error instanceof Error ? error.message : String(error);
+      set((state) => ({
+        error: msg,
+        serviceLogin: state.serviceLogin ? { ...state.serviceLogin, error: msg } : null,
+      }));
     } finally {
       set({ serviceLoginBusyId: null });
     }
@@ -305,7 +364,7 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
 
   finishServiceLogin: async () => {
     const active = get().serviceLogin;
-    set({ serviceLogin: null, workspaceLayout: "split" });
+    set({ serviceLogin: null, mainPanelMode: "bot" });
     if (active) {
       await buabotApi.closeAuthSpace().catch(() => {});
     }
