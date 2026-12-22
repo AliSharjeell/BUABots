@@ -34,7 +34,13 @@ function buildLiveNovncUrl(rawUrl: string | undefined, port: number | undefined)
 }
 
 function WindowsPreview({ id }: { id: string }) {
-  const [frame, setFrame] = useState<string>();
+  type Frame = {
+    frame: string;
+    width: number;
+    height: number;
+    pointer?: { x: number; y: number } | null;
+  };
+  const [frame, setFrame] = useState<Frame>();
   const [error, setError] = useState("");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- request window-only JPEGs while this bot is visible
   useEffect(() => {
@@ -43,11 +49,11 @@ function WindowsPreview({ id }: { id: string }) {
     async function refresh() {
       if (!document.hidden) {
         try {
-          const result = await apiJson<{ value: { frame: string } }>(
+          const result = await apiJson<{ value: Frame }>(
             `/bots/${encodeURIComponent(id)}/desktop/preview`,
             { method: "POST", body: "{}", signal: controller.signal },
           );
-          setFrame(result.value.frame);
+          setFrame(result.value);
           setError("");
         } catch (e) {
           if (!controller.signal.aborted) {
@@ -65,7 +71,29 @@ function WindowsPreview({ id }: { id: string }) {
     };
   }, [id]);
   return frame ? (
-    <img className="size-full object-contain" alt="Windows" src={frame} />
+    <div
+      className="relative"
+      style={{
+        width: `min(100cqw, calc(100cqh * ${frame.width}/${frame.height}))`,
+        aspectRatio: frame.width / frame.height,
+      }}
+    >
+      <img className="size-full object-contain" alt="Windows" src={frame.frame} />
+      {frame.pointer && (
+        <svg
+          aria-hidden="true"
+          className="pointer-events-none absolute size-5 drop-shadow-md motion-safe:transition-[left,top] motion-safe:duration-150"
+          style={{ left: frame.pointer.x * 100 + "%", top: frame.pointer.y * 100 + "%" }}
+          viewBox="0 0 20 20"
+        >
+          <path
+            d="M1 1L5 17L9 11L16 10Z"
+            fill="var(--color-info)"
+            stroke="var(--color-background)"
+          />
+        </svg>
+      )}
+    </div>
   ) : (
     <span className="text-xs text-muted-foreground">{error || "…"}</span>
   );
@@ -377,7 +405,13 @@ export function MiniDesktopPreview({
       >
         {isRunning ? (
           osPlatform === "windows-native" ? (
-            <WindowsPreview key={bot.id} id={bot.id} />
+            desktop.human_needed ? (
+              <span className="text-xs text-muted-foreground">
+                <T>Preview paused while you have control</T>
+              </span>
+            ) : (
+              <WindowsPreview key={bot.id} id={bot.id} />
+            )
           ) : novncUrl ? (
             <iframe
               key={`${bot.id}-${novncUrl}`}
