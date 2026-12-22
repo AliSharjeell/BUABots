@@ -153,6 +153,8 @@ export interface LeadItemRecord {
   readonly industry: string;
   readonly region: string;
   readonly website: string;
+  readonly profileUrl: string;
+  readonly about: string;
   readonly addedAt: string;
 }
 
@@ -186,6 +188,9 @@ export interface LeadTabRecord {
   readonly id: string;
   readonly title: string;
   readonly query: string;
+  readonly linkedEnvironmentId?: string | null;
+  readonly linkedProjectId?: string | null;
+  readonly linkedThreadId?: string | null;
   readonly messages: ReadonlyArray<LeadChatMessageRecord>;
   readonly leads: ReadonlyArray<LeadItemRecord>;
   readonly job: LeadJobStateRecord;
@@ -563,6 +568,19 @@ export const buabotApi = {
     apiJson<{ readonly tab: LeadTabRecord }>(`/leads/tabs/${encodeURIComponent(tabId)}`, {
       method: "PATCH",
       body: JSON.stringify({ title }),
+    }),
+
+  linkLeadTabThread: (
+    tabId: string,
+    link: {
+      readonly linkedEnvironmentId: string | null;
+      readonly linkedProjectId: string | null;
+      readonly linkedThreadId: string | null;
+    },
+  ) =>
+    apiJson<{ readonly tab: LeadTabRecord }>(`/leads/tabs/${encodeURIComponent(tabId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(link),
     }),
 
   deleteLeadTab: (tabId: string) =>
