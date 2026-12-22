@@ -434,4 +434,20 @@ export const buabotApi = {
     apiJson<{ readonly ok: boolean }>(`/gmail/accounts/${encodeURIComponent(email)}`, {
       method: "DELETE",
     }),
+
+  getPasswordsSummary: () =>
+    apiJson<{ readonly total: number; readonly domains: ReadonlyArray<string> }>(
+      "/passwords/summary",
+    ),
+
+  importPasswordsCsv: (csv: string) =>
+    apiJson<{
+      readonly ok: boolean;
+      readonly imported: number;
+      readonly total: number;
+      readonly domains: ReadonlyArray<string>;
+    }>("/passwords/import-csv", {
+      method: "POST",
+      body: JSON.stringify({ csv }),
+    }),
 };
