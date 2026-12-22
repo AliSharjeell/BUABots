@@ -3,6 +3,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { DEFAULT_SERVER_SETTINGS, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { Button as GlassButton } from "glisse";
 import { T, useGT } from "gt-react";
 import { RefreshCwIcon } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -242,17 +243,17 @@ export function BotT3ChatPane({
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
         <p className="max-w-sm text-xs text-destructive">{provisioningError}</p>
-        <button
+        <GlassButton
           type="button"
+          size="sm"
+          icon={<RefreshCwIcon className="size-3.5" />}
           onClick={() => {
             provisioningInFlightRef.current = false;
             setProvisioningError(null);
           }}
-          className="buabot-glass-card flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-foreground"
         >
-          <RefreshCwIcon className="size-3.5" />
           <T>Retry Connection</T>
-        </button>
+        </GlassButton>
       </div>
     );
   }
