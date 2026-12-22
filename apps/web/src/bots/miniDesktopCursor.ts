@@ -40,7 +40,6 @@ export interface CursorAnimatePayload {
 }
 
 const STYLE_ID = "buabot-mini-desktop-cursor-styles";
-const IDLE_FADE_MS = 4200;
 
 function ensureCursorStyles(): void {
   if (typeof document === "undefined" || document.getElementById(STYLE_ID)) return;
@@ -107,7 +106,6 @@ export class MiniDesktopCursorController {
   private container: HTMLElement;
   private x = 220;
   private y = 160;
-  private idleTimer: number | null = null;
   private badgeTimer: number | null = null;
   private moveRafId: number | null = null;
   private moveToken = 0;
@@ -243,7 +241,6 @@ export class MiniDesktopCursorController {
   public show(): void {
     if (!this.ensureMounted() || !this.pointerWrap) return;
     this.pointerWrap.style.opacity = "1";
-    this.resetIdleTimer();
   }
 
   public hide(): void {
@@ -257,7 +254,6 @@ export class MiniDesktopCursorController {
   }
 
   public destroy(): void {
-    if (this.idleTimer !== null) window.clearTimeout(this.idleTimer);
     if (this.badgeTimer !== null) window.clearTimeout(this.badgeTimer);
     if (this.moveRafId !== null) window.cancelAnimationFrame(this.moveRafId);
     this.root?.remove();
@@ -266,14 +262,6 @@ export class MiniDesktopCursorController {
     this.pointerWrap = null;
     this.cursorImg = null;
     this.badgeEl = null;
-  }
-
-  private resetIdleTimer(): void {
-    if (this.idleTimer !== null) window.clearTimeout(this.idleTimer);
-    this.idleTimer = window.setTimeout(() => {
-      if (this.pointerWrap) this.pointerWrap.style.opacity = "0";
-      this.clearBadge();
-    }, IDLE_FADE_MS);
   }
 
   private showBadge(text: string, accent = "#38bdf8", durationMs = 950): void {
