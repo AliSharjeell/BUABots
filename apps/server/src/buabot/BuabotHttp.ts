@@ -1015,6 +1015,47 @@ export const layer = Layer.unwrap(
           return jsonResponse(reply);
         }
         if (name === "start" || name === "stop") {
+          const requestedMode =
+            params && typeof params === "object" && "mode" in params
+              ? String(params.mode ?? "").toLowerCase()
+              : "";
+          if (name === "start" && (requestedMode === "browser" || requestedMode === "desktop")) {
+            const targetOs = requestedMode === "browser" ? "windows-native" : "linux";
+            if ((bot.desktop.osPlatform ?? "linux") !== targetOs) {
+              if (targetOs === "windows-native") {
+                yield* agui.stopGui(bot.desktop.sessionName);
+              } else {
+                yield* host({ op: "stop" });
+              }
+              const updated = yield* store.update(bot.id, {
+                desktop: { ...bot.desktop, osPlatform: targetOs },
+              });
+              const activeBot = updated ?? {
+                ...bot,
+                desktop: { ...bot.desktop, osPlatform: targetOs },
+              };
+              if (targetOs === "windows-native") {
+                return jsonResponse(
+                  yield* Effect.promise(() => windows.run(activeBot, { op: "start" })),
+                );
+              }
+              const spawned = yield* agui.spawnGui({
+                name: activeBot.desktop.sessionName,
+                width: activeBot.desktop.width,
+                height: activeBot.desktop.height,
+                browser: activeBot.desktop.browser,
+                lite: activeBot.desktop.lite,
+                url: activeBot.desktop.defaultUrl,
+                agentId: activeBot.id,
+              });
+              return jsonResponse(
+                spawned.ok ? { value: "Started desktop" } : { error: spawned.error },
+              );
+            }
+          }
+          if (native) {
+            return jsonResponse(yield* host({ op: name }));
+          }
           const current = yield* agui.getGui(bot.desktop.sessionName);
           if (current?.lease?.agent_id && current.lease.agent_id !== bot.id)
             return jsonResponse({ error: "This desktop has another active lease." }, 409);

@@ -185,6 +185,13 @@ if(action==="memory"){
  const tabId=Number(params);
  if(!Number.isSafeInteger(tabId)||tabId<=0)throw Error("Use switch TAB_ID (get IDs from node openbua.mjs tabs)");
  await perform("switch_browser_tab",{tabId});
+}else if(action==="start"){
+ const mode=params==="browser"||params==="desktop"?params:undefined;
+ const result=await call("start",mode?{mode}:{});
+ console.log(typeof result==="string"?result:JSON.stringify(result));
+}else if(action==="stop"){
+ const result=await call("stop",{});
+ console.log(typeof result==="string"?result:JSON.stringify(result));
 }else if(action==="close"){
  const tabId=params===undefined?undefined:Number(params);
  if(tabId!==undefined&&(!Number.isSafeInteger(tabId)||tabId<=0))throw Error("Use close or close TAB_ID");
