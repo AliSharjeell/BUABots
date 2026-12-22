@@ -16,7 +16,13 @@ import {
   type DesktopPlatformInfo,
 } from "./types";
 
-const OS_IDS: ReadonlyArray<BotDesktopOs> = ["linux", "macos-wsm", "macos-native", "windows-wacos"];
+const OS_IDS: ReadonlyArray<BotDesktopOs> = [
+  "linux",
+  "windows-native",
+  "macos-wsm",
+  "macos-native",
+  "windows-wacos",
+];
 
 const COLOR_SWATCHES = [
   "#ff6a1a",
@@ -555,23 +561,29 @@ function BotCreatorForm({
                               label: gt`Linux (WSL2 / X11)`,
                               subtitle: gt`Fastest · OpenBUA + Linux apps`,
                             }
-                          : osId === "macos-wsm"
+                          : osId === "windows-native"
                             ? {
                                 id: osId,
-                                label: gt`macOS (WSM)`,
-                                subtitle: gt`Xcode, iOS Simulator & Mac apps on Windows`,
+                                label: gt`Windows host`,
+                                subtitle: gt`Current profile · New windows without WSL`,
                               }
-                            : osId === "macos-native"
+                            : osId === "macos-wsm"
                               ? {
                                   id: osId,
-                                  label: gt`Native macOS`,
-                                  subtitle: gt`Local Mac or SSH Mac · Xcode & iOS`,
+                                  label: gt`macOS (WSM)`,
+                                  subtitle: gt`Xcode, iOS Simulator & Mac apps on Windows`,
                                 }
-                              : {
-                                  id: osId,
-                                  label: gt`Windows + WacOS`,
-                                  subtitle: gt`Liquid Glass macOS shell on Windows 11`,
-                                };
+                              : osId === "macos-native"
+                                ? {
+                                    id: osId,
+                                    label: gt`Native macOS`,
+                                    subtitle: gt`Local Mac or SSH Mac · Xcode & iOS`,
+                                  }
+                                : {
+                                    id: osId,
+                                    label: gt`Windows + WacOS`,
+                                    subtitle: gt`Liquid Glass macOS shell on Windows 11`,
+                                  };
                       const info = platforms.find((p) => p.id === opt.id);
                       const selected = osPlatform === opt.id;
                       const badge = info
@@ -618,6 +630,15 @@ function BotCreatorForm({
                       );
                     })}
                   </div>
+                  {osPlatform === "windows-native" && (
+                    <p className="text-xs text-muted-foreground">
+                      <T>
+                        Uses your Windows account, default browser and real pointer. The bot can
+                        bring windows forward. Stop detaches control and leaves windows open. Pair
+                        Chrome for OpenBUA tools.
+                      </T>
+                    </p>
+                  )}
                   {(() => {
                     const activeInfo = platforms.find((p) => p.id === osPlatform);
                     if (!activeInfo || activeInfo.running) return null;
@@ -690,26 +711,32 @@ function BotCreatorForm({
                       type="text"
                       value={defaultUrl}
                       onChange={(event) => setDefaultUrl(event.target.value)}
-                      placeholder={gt`None (open mini-desktop only)`}
+                      placeholder={
+                        osPlatform === "windows-native"
+                          ? "about:blank"
+                          : gt`None (open mini-desktop only)`
+                      }
                       className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus:border-primary"
                     />
                   </label>
-                  <label className="space-y-1">
-                    <span className="text-xs font-medium">
-                      <T>Resolution</T>
-                    </span>
-                    <select
-                      value={resolutionKey}
-                      onChange={(event) => setResolutionKey(event.target.value)}
-                      className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus:border-primary"
-                    >
-                      {RESOLUTIONS.map((res) => (
-                        <option key={res.key} value={res.key}>
-                          {res.key}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  {osPlatform !== "windows-native" && (
+                    <label className="space-y-1">
+                      <span className="text-xs font-medium">
+                        <T>Resolution</T>
+                      </span>
+                      <select
+                        value={resolutionKey}
+                        onChange={(event) => setResolutionKey(event.target.value)}
+                        className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus:border-primary"
+                      >
+                        {RESOLUTIONS.map((res) => (
+                          <option key={res.key} value={res.key}>
+                            {res.key}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-4 pt-1 text-xs">
                   <label className="flex cursor-pointer items-center gap-2">
@@ -723,17 +750,19 @@ function BotCreatorForm({
                       <T>Auto-boot mini-desktop on create</T>
                     </span>
                   </label>
-                  <label className="flex cursor-pointer items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={lite}
-                      onChange={(event) => setLite(event.target.checked)}
-                      className="accent-primary"
-                    />
-                    <span>
-                      <T>Low-RAM Lite Mode</T>
-                    </span>
-                  </label>
+                  {osPlatform !== "windows-native" && (
+                    <label className="flex cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={lite}
+                        onChange={(event) => setLite(event.target.checked)}
+                        className="accent-primary"
+                      />
+                      <span>
+                        <T>Low-RAM Lite Mode</T>
+                      </span>
+                    </label>
+                  )}
                 </div>
               </div>
             ) : null}
