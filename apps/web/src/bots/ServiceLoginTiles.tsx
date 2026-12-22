@@ -62,11 +62,11 @@ function ServiceBrandIcon({ id }: { readonly id: QuickLoginService["id"] }) {
 
 export function ServiceLoginTiles() {
   const gt = useGT();
+  const mainPanelMode = useBotStore((s) => s.mainPanelMode);
   const serviceLogin = useBotStore((s) => s.serviceLogin);
   const serviceLoginBusyId = useBotStore((s) => s.serviceLoginBusyId);
-  const gmailModalOpen = useBotStore((s) => s.gmailModalOpen);
   const openServiceLogin = useBotStore((s) => s.openServiceLogin);
-  const setGmailModalOpen = useBotStore((s) => s.setGmailModalOpen);
+  const openGmailView = useBotStore((s) => s.openGmailView);
 
   const labelFor = (id: QuickLoginService["id"]): string => {
     switch (id) {
@@ -87,7 +87,9 @@ export function ServiceLoginTiles() {
         {QUICK_LOGIN_SERVICES.map((service) => {
           const serviceLabel = labelFor(service.id);
           const isGmail = service.id === "gmail";
-          const active = isGmail ? gmailModalOpen : serviceLogin?.id === service.id;
+          const active = isGmail
+            ? mainPanelMode === "gmail"
+            : mainPanelMode === "auth" && serviceLogin?.id === service.id;
           const busy = !isGmail && serviceLoginBusyId === service.id;
           return (
             <Tooltip key={service.id}>
@@ -102,7 +104,7 @@ export function ServiceLoginTiles() {
                     }
                     onClick={() => {
                       if (isGmail) {
-                        setGmailModalOpen(true);
+                        openGmailView();
                       } else {
                         void openServiceLogin({
                           id: service.id,
@@ -119,7 +121,7 @@ export function ServiceLoginTiles() {
               </TooltipTrigger>
               <TooltipPopup side="bottom">
                 {isGmail
-                  ? gt`Connect Gmail accounts via Google link`
+                  ? gt`Connect Gmail accounts via App Password`
                   : gt`Sign in to ${serviceLabel} (shared across all spaces)`}
               </TooltipPopup>
             </Tooltip>
