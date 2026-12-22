@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button as GlassButton } from "glisse";
 import { useGT } from "gt-react";
 import { RadioIcon, Settings2Icon, SmartphoneIcon } from "lucide-react";
 import { apiJson, type BotRecord } from "./types";
@@ -145,42 +146,40 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
   }
   const button =
     "flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-50";
-  const headerPill =
-    "buabot-glass-pill flex items-center gap-1 rounded-full px-2.5 py-1 text-2xs font-medium text-foreground/90 hover:text-foreground disabled:opacity-50";
   const input = "w-full rounded-lg border border-border bg-background px-3 py-2 text-xs";
 
   const actionPills = (
     <>
-      <button
+      <GlassButton
         type="button"
-        data-active={form === "record" ? "true" : "false"}
-        className={headerPill}
+        size="sm"
+        variant={form === "record" ? "filled" : "glass"}
+        icon={<RadioIcon className="size-3" />}
         onClick={() => {
           setForm(form === "record" ? null : "record");
           if (form !== "record") void act("workflow", "read");
         }}
       >
-        <RadioIcon className="size-3" />
         {record.recording ? gt`Recording` : gt`Workflows`}
-      </button>
-      <button
+      </GlassButton>
+      <GlassButton
         type="button"
-        data-active={form === "devices" ? "true" : "false"}
-        className={headerPill}
+        size="sm"
+        variant={form === "devices" ? "filled" : "glass"}
+        icon={<SmartphoneIcon className="size-3" />}
         onClick={() => setForm(form === "devices" ? null : "devices")}
       >
-        <SmartphoneIcon className="size-3" />
         {bot.desktop.deviceTarget ? bot.desktop.deviceTarget.name : gt`Devices`}
-      </button>
-      <button
+      </GlassButton>
+      <GlassButton
         type="button"
-        data-active={form === "settings" ? "true" : "false"}
-        className={headerPill}
+        size="sm"
+        variant={form === "settings" ? "filled" : "glass"}
+        icon={<Settings2Icon className="size-3" />}
         onClick={() => setForm(form === "settings" ? null : "settings")}
       >
-        <Settings2Icon className="size-3" />
         {gt`Connections`}
-      </button>
+      </GlassButton>
     </>
   );
 
