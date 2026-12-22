@@ -15,9 +15,12 @@ const load = NodeModule.createRequire(import.meta.url);
 type Command = Record<string, unknown>;
 type Reply = { value?: unknown; error?: string };
 const failed = (error: string): Reply => ({ error });
+const DEFAULT_BROWSER_HOME = "https://www.google.com/";
 function urlFor(value: unknown) {
-  if (!value) return "about:blank";
-  const url = new URL(String(value));
+  if (!value) return DEFAULT_BROWSER_HOME;
+  const trimmed = String(value).trim();
+  if (!trimmed) return DEFAULT_BROWSER_HOME;
+  const url = new URL(trimmed);
   if (!["http:", "https:"].includes(url.protocol)) throw Error("Use an HTTP or HTTPS address.");
   return url.href;
 }
@@ -168,7 +171,7 @@ async function launch(
         const address = urlFor(cmd.url);
         const page = await context.newPage();
         await page.bringToFront();
-        if (address !== "about:blank") await page.goto(address, { waitUntil: "commit" });
+        await page.goto(address, { waitUntil: "commit", timeout: 15000 }).catch(() => {});
         return { value: await tabs() };
       }
       const all = await tabs();
@@ -230,18 +233,29 @@ async function launch(
         }
         return { value: { attached: cmd.name, origin: cmd.origin } };
       }
-      if (cmd.op === "navigate") await page.goto(urlFor(cmd.url), { waitUntil: "commit" });
-      else if (cmd.op === "back") await page.goBack({ waitUntil: "commit" });
-      else if (cmd.op === "forward") await page.goForward({ waitUntil: "commit" });
-      else if (cmd.op === "reload") await page.reload({ waitUntil: "commit" });
-      else if (cmd.op === "close") {
-        if (all.length <= 1) return failed("Keep one tab open.");
-        await page.close();
+      if (cmd.op === "close") {
+        const targetTab =
+          typeof cmd.id === "number" ? (all.find((t) => t.id === cmd.id) ?? tab) : tab;
+        const targetPage = targetTab.id === tab.id ? page : await resolveTab(targetTab);
+        if (!targetPage) return failed("Tab not found.");
+        if (all.length <= 1) {
+          await targetPage
+            .goto(DEFAULT_BROWSER_HOME, { waitUntil: "commit", timeout: 15000 })
+            .catch(() => {});
+          return { value: await tabs() };
+        }
+        await targetPage.close();
         await context
           .pages()
           .find((p) => p !== bridge && !p.isClosed())
           ?.bringToFront();
-      } else if (cmd.op === "type") await page.keyboard.insertText(String(cmd.text ?? ""));
+        return { value: await tabs() };
+      }
+      if (cmd.op === "navigate") await page.goto(urlFor(cmd.url), { waitUntil: "commit" });
+      else if (cmd.op === "back") await page.goBack({ waitUntil: "commit" });
+      else if (cmd.op === "forward") await page.goForward({ waitUntil: "commit" });
+      else if (cmd.op === "reload") await page.reload({ waitUntil: "commit" });
+      else if (cmd.op === "type") await page.keyboard.insertText(String(cmd.text ?? ""));
       else if (cmd.op === "key") {
         const raw = String(cmd.key);
         const key =
@@ -375,8 +389,8 @@ export const makeWindowsSpaces = Effect.fn("WindowsSpaces.make")(function* (root
         return { value: { syncedCookies: merged.length } };
       }
       if (human && cmd.op === "shot") return await space.execute(cmd);
-      if (space.paused !== human)
-        return failed(human ? "Take control first." : "User has control.");
+      // Human can co-browse alongside the agent anytime without toggling Take Control.
+      if (!human && space.paused) return failed("User has control.");
       if (space.busy) return failed("A browser action is still in progress.");
       space.busy = true;
       try {
