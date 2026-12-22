@@ -7,7 +7,7 @@ import { cn } from "../lib/utils";
 import { BotAvatarCanvas } from "./BotAvatarCanvas";
 import { useBotStore } from "./botStore";
 import { MiniDesktopCursorController } from "./miniDesktopCursor";
-import { buabotApi, buabotApiUrl, type BotRecord } from "./types";
+import { apiJson, buabotApi, buabotApiUrl, type BotRecord } from "./types";
 
 function buildLiveNovncUrl(rawUrl: string | undefined, port: number | undefined): string | null {
   const base = rawUrl?.trim() || (port ? `http://127.0.0.1:${port}/vnc.html` : null);
@@ -31,6 +31,44 @@ function buildLiveNovncUrl(rawUrl: string | undefined, port: number | undefined)
   } catch {
     return base;
   }
+}
+
+function WindowsPreview({ id }: { id: string }) {
+  const [frame, setFrame] = useState<string>();
+  const [error, setError] = useState("");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- request window-only JPEGs while this bot is visible
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: number;
+    async function refresh() {
+      if (!document.hidden) {
+        try {
+          const result = await apiJson<{ value: { frame: string } }>(
+            `/bots/${encodeURIComponent(id)}/desktop/preview`,
+            { method: "POST", body: "{}", signal: controller.signal },
+          );
+          setFrame(result.value.frame);
+          setError("");
+        } catch (e) {
+          if (!controller.signal.aborted) {
+            setFrame(undefined);
+            setError(String(e));
+          }
+        }
+      }
+      if (!controller.signal.aborted) timer = window.setTimeout(refresh, 800);
+    }
+    void refresh();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [id]);
+  return frame ? (
+    <img className="size-full object-contain" alt="Windows" src={frame} />
+  ) : (
+    <span className="text-xs text-muted-foreground">{error || "…"}</span>
+  );
 }
 
 export function MiniDesktopPreview({
@@ -66,20 +104,22 @@ export function MiniDesktopPreview({
       ? "macOS · WSM"
       : osPlatform === "macos-native"
         ? "macOS"
-        : osPlatform === "windows-wacos"
-          ? "WacOS"
-          : "Linux";
+        : osPlatform === "windows-native"
+          ? "Windows"
+          : osPlatform === "windows-wacos"
+            ? "WacOS"
+            : "Linux";
   const frameWidth = desktop?.width ?? bot.desktop.width;
   const frameHeight = desktop?.height ?? bot.desktop.height;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- poll lightweight 480p/854px JPEG frame for macOS/WSM sessions without noVNC only while tab is visible
   useEffect(() => {
-    if (!isRunning || novncUrl) return;
+    if (!isRunning || novncUrl || osPlatform === "windows-native") return;
     const timer = window.setInterval(() => {
       if (!document.hidden) setFrameTick((t) => t + 1);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [isRunning, novncUrl]);
+  }, [isRunning, novncUrl, osPlatform]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls running mini-desktop telemetry (RSS, display, human_needed) while active
   useEffect(() => {
@@ -97,7 +137,7 @@ export function MiniDesktopPreview({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mounts the connected agent cursor overlay and subscribes to live agui SSE cursor events while the mini-desktop runs
   useEffect(() => {
-    if (!isRunning || !stageRef.current) return;
+    if (!isRunning || !stageRef.current || osPlatform === "windows-native") return;
     const controller = new MiniDesktopCursorController(stageRef.current);
     controller.ensureMounted();
     cursorRef.current = controller;
@@ -200,6 +240,7 @@ export function MiniDesktopPreview({
     desktop?.height,
     desktop?.width,
     gt,
+    osPlatform,
     isRunning,
   ]);
 
@@ -335,7 +376,9 @@ export function MiniDesktopPreview({
         )}
       >
         {isRunning ? (
-          novncUrl ? (
+          osPlatform === "windows-native" ? (
+            <WindowsPreview key={bot.id} id={bot.id} />
+          ) : novncUrl ? (
             <iframe
               key={`${bot.id}-${novncUrl}`}
               src={novncUrl}
@@ -385,7 +428,9 @@ export function MiniDesktopPreview({
                 {gt`Open WSM Manager`}
               </button>
             ) : null}
-            {resources?.mem_available_mb !== undefined && resources?.mem_total_mb !== undefined ? (
+            {osPlatform !== "windows-native" &&
+            resources?.mem_available_mb !== undefined &&
+            resources?.mem_total_mb !== undefined ? (
               <p className="font-mono text-3xs text-muted-foreground">
                 {`${Math.round(resources.mem_available_mb)}/${Math.round(resources.mem_total_mb)} MiB free`}
               </p>

@@ -90,6 +90,7 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
     [busy, setBusy] = useState(false),
     [answer, setAnswer] = useState("");
   const id = bot.id;
+  const [viewChrome, setViewChrome] = useState(false);
   const [copied, setCopied] = useState(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follow the server's phone pairing session
   useEffect(() => {
@@ -332,8 +333,17 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
           )}
         </fieldset>
       )}
+      {links.personal && bot.desktop.osPlatform === "windows-native" && (
+        <button
+          className="self-end px-3 py-1 text-xs"
+          type="button"
+          onClick={() => setViewChrome(!viewChrome)}
+        >
+          {viewChrome ? gt`Show Windows host` : gt`Show paired Chrome`}
+        </button>
+      )}
       <div className="min-h-0 flex-1">
-        {links.personal ? (
+        {links.personal && (bot.desktop.osPlatform !== "windows-native" || viewChrome) ? (
           <ChromePreview id={id} />
         ) : (
           <MiniDesktopPreview bot={bot} isResizing={isResizing} />
