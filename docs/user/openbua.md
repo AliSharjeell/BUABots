@@ -2,13 +2,15 @@
 
 Open a bot's chat, choose a model that can run workspace commands, and choose where it should browse. You can switch back to the mini-desktop at any time.
 
-## Use your Windows desktop without WSL
+## Use a private browser on Windows
 
-On a Windows host with agui installed, stop the bot's running Linux desktop. Edit the bot, choose **Mini-Desktop → Windows host**, save and start the desktop. The bot opens a new window of the default browser on the computer running BUABot. New windows share that Windows account and browser profile. They can take focus and move your pointer. This mode does not provide a sandbox or a separate Windows login.
+On the server PC, install full Playwright Chromium with `pnpm exec playwright install chromium` from the BUABot server package. In the OpenBUA checkout, run `npm ci`, `npm run build` and `npm run install:private-browser`. Restart the bot browser after updating OpenBUA.
 
-Ask the bot to open File Explorer or another supported browser window. Use **Take Control** to pause agent input and the native preview, then **Hand Back** to resume. **Stop** detaches the bot and leaves its windows open. Close unused windows yourself to release their memory.
+Stop the current desktop, edit the bot, choose **Mini-Desktop → Private browser**, save and start it. Existing Windows host bots use this mode too. Each bot has its own Chromium profile. Choose **Take Control**, sign in inside the preview, then choose **Hand Back**. **Stop** closes the browser and keeps its profile for next time. This mode runs without WSL and cannot open native Windows apps or reuse your personal browser session.
 
-Zen uses native screenshot and pointer controls. Pair Chrome below to use OpenBUA's DOM tools and local action sequences. **Show paired Chrome** and **Show Windows host** change the preview. Tell the bot which window to use. The two browsers do not share logins.
+Use **Files** to choose a file for an upload field. The bot can also find recent files in Downloads, Desktop or its workspace on the server PC. Tell it which file and site to use. It can package an unpacked extension folder as a ZIP in its workspace. Check the destination and contents before publishing. A private browser separates windows and logins, but the bot still has access to local files through its workspace tools.
+
+For a shared Chrome session instead, switch away from Private browser before pairing. Paired Chrome windows can appear on your desktop.
 
 ## Use your signed-in Chrome
 
