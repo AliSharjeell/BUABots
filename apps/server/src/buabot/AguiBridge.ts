@@ -219,6 +219,12 @@ export interface AguiBridgeHandle {
     name: string,
     url: string,
   ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
+  readonly browserUpload: (
+    name: string,
+    filePath: string,
+    selector?: string,
+    agentId?: string,
+  ) => Effect.Effect<AguiJsonResult<Record<string, unknown>>>;
   readonly openbuaCommand: (
     name: string,
     payload: { readonly op: string; readonly args?: Record<string, unknown> },
@@ -528,6 +534,17 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
         "POST",
         `/api/guis/${encodeURIComponent(name)}/browser/navigate`,
         { url },
+      ),
+
+    browserUpload: (name, filePath, selector, agentId) =>
+      requestJson<Record<string, unknown>>(
+        "POST",
+        `/api/guis/${encodeURIComponent(name)}/browser/upload`,
+        {
+          path: filePath,
+          ...(selector ? { selector } : {}),
+          ...(agentId ? { agent_id: agentId } : {}),
+        },
       ),
 
     openbuaCommand: (name, payload, agentId) =>
