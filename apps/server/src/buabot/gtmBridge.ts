@@ -400,9 +400,9 @@ export function createGtmBridge(
       email: mb.email,
       displayName: mb.displayName,
       authType: mb.authType,
-      dailyLimit: mb.dailyLimit,
+      dailyLimit: 0,
       sentToday: mb.sentToday,
-      remainingToday: Math.max(0, mb.dailyLimit - mb.sentToday),
+      remainingToday: null,
       status: mb.status,
       lastSentAt: mb.lastSentAt,
     }));
@@ -432,7 +432,6 @@ export function createGtmBridge(
         "Provide a 16-character Google App Password (create one at myaccount.google.com/apppasswords).",
       );
     }
-    const dailyLimit = Math.max(1, Math.min(200, Number(input.dailyLimit ?? 25) || 25));
     const existing = loadMailboxes().find((m) => m.email === email);
     const nextRecord: GtmMailbox = {
       id: existing?.id ?? `mb_${NodeCrypto.randomBytes(5).toString("hex")}`,
@@ -445,7 +444,7 @@ export function createGtmBridge(
       oauthExpiresAt: existing?.oauthExpiresAt ?? "",
       smtpHost: "smtp.gmail.com",
       smtpPort: 587,
-      dailyLimit,
+      dailyLimit: 0,
       sentToday: existing?.sentToday ?? 0,
       sentTodayDate: todayKey(),
       status: "ready",
@@ -592,13 +591,9 @@ export function createGtmBridge(
       if (!match) throw new Error(`Connected Gmail '${target}' not found.`);
       return match;
     }
-    const underCap = all
-      .filter((m) => m.sentToday < m.dailyLimit)
-      .sort((a, b) => a.sentToday - b.sentToday);
-    if (underCap.length === 0) {
-      throw new Error("All connected Gmail accounts have reached their safe daily send limit.");
-    }
-    return underCap[0]!;
+    // Unlimited daily sending: always rotate to the connected account with the fewest sends today.
+    const sorted = [...all].sort((a, b) => a.sentToday - b.sentToday);
+    return sorted[0]!;
   };
 
   const sendEmail = async (input: {
