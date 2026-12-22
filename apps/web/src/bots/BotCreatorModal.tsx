@@ -1,28 +1,17 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { T, useGT } from "gt-react";
-import { CheckIcon, CopyIcon, DicesIcon, ExternalLinkIcon, MonitorIcon, XIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, DicesIcon, XIcon } from "lucide-react";
 import { renderAvatarSvg, validateAvatar, type AvatarDefinition } from "open-bot-avatar";
 
 import { ALL_AVATAR_PRESETS, BotAvatarCanvas, resolveAvatarDefinition } from "./BotAvatarCanvas";
 import { useBotStore } from "./botStore";
 import {
-  buabotApi,
   type BotAvatarConfig,
   type BotAvatarMaterial,
   type BotAvatarMood,
   type BotAvatarState,
-  type BotDesktopOs,
   type BotRecord,
-  type DesktopPlatformInfo,
 } from "./types";
-
-const OS_IDS: ReadonlyArray<BotDesktopOs> = [
-  "linux",
-  "windows-native",
-  "macos-wsm",
-  "macos-native",
-  "windows-wacos",
-];
 
 const COLOR_SWATCHES = [
   "#ff6a1a",
@@ -49,12 +38,6 @@ const PREVIEW_STATES: ReadonlyArray<BotAvatarState> = [
 ];
 
 const MATERIALS: ReadonlyArray<BotAvatarMaterial> = ["fluffy", "glass", "flat"];
-
-const RESOLUTIONS = [
-  { key: "1280x800", width: 1280, height: 800 },
-  { key: "1024x640", width: 1024, height: 640 },
-  { key: "1440x900", width: 1440, height: 900 },
-] as const;
 
 function defaultAvatarConfig(): BotAvatarConfig {
   const randomPreset =
@@ -102,41 +85,8 @@ function BotCreatorForm({
   const [avatar, setAvatar] = useState<BotAvatarConfig>(
     editingBot?.avatar ?? defaultAvatarConfig(),
   );
-  const [osPlatform, setOsPlatform] = useState<BotDesktopOs>(
-    editingBot?.desktop.osPlatform ?? "linux",
-  );
-  const [sshHost, setSshHost] = useState(editingBot?.desktop.sshHost ?? "");
-  const [sshPort, setSshPort] = useState(
-    editingBot?.desktop.sshPort !== undefined ? String(editingBot.desktop.sshPort) : "",
-  );
-  const [sshUser, setSshUser] = useState(editingBot?.desktop.sshUser ?? "");
-  const [platforms, setPlatforms] = useState<ReadonlyArray<DesktopPlatformInfo>>([]);
-  const [defaultUrl, setDefaultUrl] = useState(editingBot?.desktop.defaultUrl ?? "");
-  const [resolutionKey, setResolutionKey] = useState(
-    `${editingBot?.desktop.width ?? 1280}x${editingBot?.desktop.height ?? 800}`,
-  );
-  const [lite, setLite] = useState(editingBot?.desktop.lite ?? false);
-  const [autoStart, setAutoStart] = useState(editingBot?.desktop.autoStart ?? true);
-
   const [previewState, setPreviewState] = useState<BotAvatarState>("idle");
-  const [tab, setTab] = useState<"gallery" | "json" | "desktop">("gallery");
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads live OS backend availability (Linux, WSM, Native macOS, WacOS) when opening the Desktop tab
-  useEffect(() => {
-    if (tab !== "desktop") return;
-    let active = true;
-    void buabotApi
-      .listPlatforms()
-      .then((res) => {
-        if (active) setPlatforms(res.platforms ?? []);
-      })
-      .catch(() => {
-        // Keep static OS choices when daemon is offline.
-      });
-    return () => {
-      active = false;
-    };
-  }, [tab]);
+  const [tab, setTab] = useState<"gallery" | "json">("gallery");
   const [jsonDraft, setJsonDraft] = useState(() =>
     JSON.stringify(resolveAvatarDefinition(editingBot?.avatar ?? defaultAvatarConfig()), null, 2),
   );
@@ -204,39 +154,21 @@ function BotCreatorForm({
       setSubmitError(gt`Please give your bot a name.`);
       return;
     }
-    if (
-      editingBot?.liveDesktop &&
-      editingBot.desktop.osPlatform !== "windows-native" &&
-      osPlatform === "windows-native"
-    ) {
-      setSubmitError(
-        gt`Stop the running mini-desktop before switching to the private browser so it won't keep using memory.`,
-      );
-      return;
-    }
-    const [wRaw, hRaw] = resolutionKey.split("x");
-    const width = Number(wRaw) || 1280;
-    const height = Number(hRaw) || 800;
-
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const parsedPort = Number(sshPort);
       const payload = {
         name: trimmedName,
         role: role.trim(),
         instructions: instructions.trim(),
         avatar,
         desktop: {
-          osPlatform,
-          ...(sshHost.trim() ? { sshHost: sshHost.trim() } : {}),
-          ...(sshPort.trim() && Number.isFinite(parsedPort) ? { sshPort: parsedPort } : {}),
-          ...(sshUser.trim() ? { sshUser: sshUser.trim() } : {}),
-          defaultUrl: defaultUrl.trim(),
-          width,
-          height,
-          lite,
-          autoStart,
+          osPlatform: editingBot?.desktop.osPlatform ?? ("linux" as const),
+          defaultUrl: editingBot?.desktop.defaultUrl ?? "",
+          width: editingBot?.desktop.width ?? 1280,
+          height: editingBot?.desktop.height ?? 800,
+          lite: editingBot?.desktop.lite ?? false,
+          autoStart: false,
         },
       };
       if (editingBot) {
@@ -483,18 +415,6 @@ function BotCreatorForm({
               >
                 <T>Custom JSON</T>
               </button>
-              <button
-                type="button"
-                onClick={() => setTab("desktop")}
-                className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                  tab === "desktop"
-                    ? "bg-muted text-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <MonitorIcon className="size-3.5" />
-                <T>Mini-Desktop</T>
-              </button>
             </div>
 
             {tab === "gallery" ? (
@@ -553,226 +473,6 @@ function BotCreatorForm({
                     <T>Valid open-bot-avatar definition.</T>
                   </p>
                 )}
-              </div>
-            ) : null}
-
-            {tab === "desktop" ? (
-              <div className="space-y-3 rounded-xl border border-border bg-background/50 p-3.5">
-                <div className="space-y-1.5">
-                  <span className="text-xs font-medium">
-                    <T>Computer OS / Runtime</T>
-                  </span>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {OS_IDS.map((osId) => {
-                      const opt =
-                        osId === "linux"
-                          ? {
-                              id: osId,
-                              label: gt`Linux (WSL2 / X11)`,
-                              subtitle: gt`OpenBUA + Linux apps`,
-                            }
-                          : osId === "windows-native"
-                            ? {
-                                id: osId,
-                                label: gt`Private browser`,
-                                subtitle: gt`Inside BUABot · No WSL or desktop focus`,
-                              }
-                            : osId === "macos-wsm"
-                              ? {
-                                  id: osId,
-                                  label: gt`macOS (WSM)`,
-                                  subtitle: gt`Xcode, iOS Simulator & Mac apps on Windows`,
-                                }
-                              : osId === "macos-native"
-                                ? {
-                                    id: osId,
-                                    label: gt`Native macOS`,
-                                    subtitle: gt`Local Mac or SSH Mac · Xcode & iOS`,
-                                  }
-                                : {
-                                    id: osId,
-                                    label: gt`Windows + WacOS`,
-                                    subtitle: gt`Liquid Glass macOS shell on Windows 11`,
-                                  };
-                      const info = platforms.find((p) => p.id === opt.id);
-                      const selected = osPlatform === opt.id;
-                      const badge = info
-                        ? info.running
-                          ? gt`Ready`
-                          : info.installed
-                            ? gt`Stopped`
-                            : gt`Setup`
-                        : null;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => {
-                            setOsPlatform(opt.id);
-                            if (opt.id === "macos-wsm") {
-                              if (!sshHost) setSshHost(info?.ssh_host ?? "127.0.0.1");
-                              if (!sshPort) setSshPort(String(info?.ssh_port ?? 2222));
-                              if (!sshUser) setSshUser(info?.ssh_user ?? "wsm");
-                            }
-                          }}
-                          className={`flex flex-col items-start gap-0.5 rounded-lg border p-2.5 text-left transition-colors ${
-                            selected
-                              ? "border-primary bg-primary/10 text-foreground"
-                              : "border-border bg-background/70 text-muted-foreground hover:border-foreground/25 hover:text-foreground"
-                          }`}
-                        >
-                          <div className="flex w-full items-center justify-between gap-2">
-                            <span className="text-xs font-medium text-foreground">{opt.label}</span>
-                            {badge ? (
-                              <span
-                                className={`rounded-full px-1.5 py-0.5 text-3xs font-medium ${
-                                  info?.running
-                                    ? "bg-success/15 text-success"
-                                    : "bg-muted text-muted-foreground"
-                                }`}
-                              >
-                                {badge}
-                              </span>
-                            ) : null}
-                          </div>
-                          <span className="text-2xs text-muted-foreground">{opt.subtitle}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {osPlatform === "windows-native" && (
-                    <p className="text-xs text-muted-foreground">
-                      <T>
-                        Opens Chromium inside BUABot with its own saved sign-ins. Use Take Control
-                        to sign in or attach a file from Downloads, Desktop or the bot workspace.
-                      </T>
-                    </p>
-                  )}
-                  {(() => {
-                    const activeInfo = platforms.find((p) => p.id === osPlatform);
-                    if (!activeInfo || activeInfo.running) return null;
-                    return (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-2.5 py-1.5 text-2xs text-muted-foreground">
-                        <span>{activeInfo.setup_hint}</span>
-                        {activeInfo.download_url ? (
-                          <a
-                            href={activeInfo.download_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                          >
-                            <T>Download</T>
-                            <ExternalLinkIcon className="size-3" />
-                          </a>
-                        ) : null}
-                      </div>
-                    );
-                  })()}
-                </div>
-
-                {osPlatform === "macos-wsm" || osPlatform === "macos-native" ? (
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    <label className="space-y-1">
-                      <span className="text-2xs font-medium text-muted-foreground">
-                        <T>SSH Host (blank for local Mac)</T>
-                      </span>
-                      <input
-                        type="text"
-                        value={sshHost}
-                        onChange={(event) => setSshHost(event.target.value)}
-                        placeholder={osPlatform === "macos-wsm" ? "127.0.0.1" : "100.x.y.z"}
-                        className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 font-mono text-2xs outline-none focus:border-primary"
-                      />
-                    </label>
-                    <label className="space-y-1">
-                      <span className="text-2xs font-medium text-muted-foreground">
-                        <T>SSH Port</T>
-                      </span>
-                      <input
-                        type="text"
-                        value={sshPort}
-                        onChange={(event) => setSshPort(event.target.value)}
-                        placeholder={osPlatform === "macos-wsm" ? "2222" : "22"}
-                        className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 font-mono text-2xs outline-none focus:border-primary"
-                      />
-                    </label>
-                    <label className="space-y-1">
-                      <span className="text-2xs font-medium text-muted-foreground">
-                        <T>SSH User</T>
-                      </span>
-                      <input
-                        type="text"
-                        value={sshUser}
-                        onChange={(event) => setSshUser(event.target.value)}
-                        placeholder={osPlatform === "macos-wsm" ? "wsm" : "user"}
-                        className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 font-mono text-2xs outline-none focus:border-primary"
-                      />
-                    </label>
-                  </div>
-                ) : null}
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label className="space-y-1">
-                    <span className="text-xs font-medium">
-                      <T>Startup URL</T>
-                    </span>
-                    <input
-                      type="text"
-                      value={defaultUrl}
-                      onChange={(event) => setDefaultUrl(event.target.value)}
-                      placeholder={
-                        osPlatform === "windows-native"
-                          ? "about:blank"
-                          : gt`None (open mini-desktop only)`
-                      }
-                      className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus:border-primary"
-                    />
-                  </label>
-                  {osPlatform !== "windows-native" && (
-                    <label className="space-y-1">
-                      <span className="text-xs font-medium">
-                        <T>Resolution</T>
-                      </span>
-                      <select
-                        value={resolutionKey}
-                        onChange={(event) => setResolutionKey(event.target.value)}
-                        className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus:border-primary"
-                      >
-                        {RESOLUTIONS.map((res) => (
-                          <option key={res.key} value={res.key}>
-                            {res.key}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-4 pt-1 text-xs">
-                  <label className="flex cursor-pointer items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={autoStart}
-                      onChange={(event) => setAutoStart(event.target.checked)}
-                      className="accent-primary"
-                    />
-                    <span>
-                      <T>Auto-boot mini-desktop on create</T>
-                    </span>
-                  </label>
-                  {osPlatform !== "windows-native" && (
-                    <label className="flex cursor-pointer items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={lite}
-                        onChange={(event) => setLite(event.target.checked)}
-                        className="accent-primary"
-                      />
-                      <span>
-                        <T>Low-RAM Lite Mode</T>
-                      </span>
-                    </label>
-                  )}
-                </div>
               </div>
             ) : null}
 
