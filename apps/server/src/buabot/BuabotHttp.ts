@@ -505,7 +505,10 @@ export const layer = Layer.unwrap(
       }
 
       if (method === "GET" && subPath === "/bots") {
-        const [bots, guisRes] = yield* Effect.all([store.list(), agui.listGuis()]);
+        const bots = yield* store.list();
+        const guisRes = bots.some((bot) => bot.desktop.osPlatform !== "windows-native")
+          ? yield* agui.listGuis()
+          : { ok: false, guis: [], resources: undefined };
         const guiByName = new Map(guisRes.guis.map((g) => [g.name, g]));
         return jsonResponse({
           bots: bots.map((bot) => ({
