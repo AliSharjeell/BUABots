@@ -152,5 +152,45 @@ describe("leadFinderStore", () => {
 
     const remaining = store.deleteTab(second.id);
     expect(remaining).toHaveLength(1);
+
+    const ws = store.ensureWorkspace();
+    expect(NodeFS.existsSync(NodePath.join(ws.workspacePath, "leads-cli.mjs"))).toBe(true);
+    expect(NodeFS.existsSync(NodePath.join(ws.workspacePath, "AGENTS.md"))).toBe(true);
+
+    const token = NodeFS.readFileSync(
+      NodePath.join(ws.workspacePath, ".lead-finder-token"),
+      "utf8",
+    ).trim();
+    expect(store.canAccessWithToken(token)).toBe(true);
+    expect(store.canAccessWithToken("wrong-token")).toBe(false);
+
+    const bulk = store.appendLeads(
+      remaining[0]!.id,
+      [
+        {
+          fullName: "Sam Rivera",
+          company: "Apex Ventures",
+          domain: "apexvc.example",
+          title: "General Partner",
+          email: "sam@apexvc.example",
+          verdict: "SEND",
+          phone: "(415) 555-0188",
+          icpScore: 91,
+        },
+      ],
+      "SF VCs",
+    );
+    expect(bulk.added).toBe(1);
+    expect(bulk.tab.title).toBe("SF VCs");
+    expect(bulk.tab.job.verifiedCount).toBe(1);
+    expect(bulk.tab.job.phoneCount).toBe(1);
+
+    const prog = store.updateJobProgress(remaining[0]!.id, {
+      status: "running",
+      targetCount: 50,
+      phase: "Scanning Crunchbase...",
+    });
+    expect(prog.job.status).toBe("running");
+    expect(prog.job.targetCount).toBe(50);
   });
 });
