@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button as GlassButton, Glass } from "glisse";
 import { T, useGT } from "gt-react";
 import { ArrowLeftIcon, KeyRoundIcon, MailIcon, Trash2Icon } from "lucide-react";
 
@@ -101,14 +102,14 @@ export function GmailAccountsView() {
           <div className="md:hidden">
             <SidebarTrigger aria-label={gt`Toggle sidebar`} />
           </div>
-          <button
+          <GlassButton
             type="button"
+            size="sm"
+            icon={<ArrowLeftIcon className="size-3" />}
             onClick={returnToBotWorkspace}
-            className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-2xs font-medium text-foreground"
           >
-            <ArrowLeftIcon className="size-3" />
             <T>Back</T>
-          </button>
+          </GlassButton>
           <MailIcon className="size-4 text-primary" />
           <h1 className="truncate text-sm font-semibold text-foreground">
             <T>Gmail Accounts</T>
@@ -130,15 +131,17 @@ export function GmailAccountsView() {
             </p>
           </div>
 
-          <a
-            href="https://myaccount.google.com/apppasswords"
-            target="_blank"
-            rel="noreferrer"
-            className="buabot-glass-pill flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-medium text-foreground"
-          >
-            <KeyRoundIcon className="size-3.5 text-primary" />
-            <T>Open App Passwords</T>
-          </a>
+          <Glass variant="regular" interactive style={{ borderRadius: 12 }}>
+            <a
+              href="https://myaccount.google.com/apppasswords"
+              target="_blank"
+              rel="noreferrer"
+              className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-medium text-foreground"
+            >
+              <KeyRoundIcon className="size-3.5 text-primary" />
+              <T>Open App Passwords</T>
+            </a>
+          </Glass>
 
           <form onSubmit={handleSubmit} className="space-y-3">
             <input
@@ -159,13 +162,15 @@ export function GmailAccountsView() {
               aria-label={gt`Google App Password`}
               className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground outline-none focus:border-primary"
             />
-            <button
+            <GlassButton
               type="submit"
-              disabled={busy}
-              className="w-full cursor-pointer rounded-xl bg-primary px-4 py-2.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+              size="md"
+              variant="filled"
+              loading={busy}
+              className="w-full justify-center"
             >
               {busy ? <T>Connecting...</T> : <T>Add Gmail Account</T>}
-            </button>
+            </GlassButton>
           </form>
 
           {notice ? <p className="text-xs text-success">{notice}</p> : null}
