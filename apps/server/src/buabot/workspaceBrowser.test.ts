@@ -165,6 +165,13 @@ describe("workspace browser", () => {
       expect(checkpoint.stdout).not.toContain("Other — verified");
       expect((await run("memory", "get", "m1")).stdout).toContain("Exact original — note");
       expect(calls[12]?.params).toEqual({ id: "m1", offset: 0 });
+      await run("win", "click", "0.25", "0.75");
+      expect(calls.at(-1)).toMatchObject({
+        name: "windows",
+        params: { op: "click", x: 0.25, y: 0.75 },
+      });
+      await run("win", "open", "files");
+      expect(calls.at(-1)).toMatchObject({ name: "windows", params: { op: "open", app: "files" } });
       await run("memory", "clear");
       expect((await run("memory", "read")).stdout).not.toContain("Maya");
     } finally {
