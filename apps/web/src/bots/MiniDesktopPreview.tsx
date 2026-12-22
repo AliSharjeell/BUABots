@@ -414,14 +414,16 @@ export function MiniDesktopPreview({
           </div>
         )}
         {isRunning && liveHudAction ? (
-          <Glass
-            variant="regular"
-            style={{ borderRadius: 999 }}
-            className="pointer-events-none absolute bottom-3 left-3 z-[2147483646] flex items-center gap-2 px-3 py-1 text-2xs font-medium text-foreground shadow-md"
-          >
-            <span className="size-1.5 rounded-full bg-info" />
-            <span className="max-w-[240px] truncate">{liveHudAction}</span>
-          </Glass>
+          <div className="pointer-events-none absolute bottom-3 left-3 z-[2147483646]">
+            <Glass
+              variant="regular"
+              style={{ borderRadius: 999 }}
+              className="flex items-center gap-2 px-3 py-1 text-2xs font-medium text-foreground shadow-md"
+            >
+              <span className="size-1.5 rounded-full bg-info" />
+              <span className="max-w-[240px] truncate">{liveHudAction}</span>
+            </Glass>
+          </div>
         ) : null}
       </div>
     </div>
