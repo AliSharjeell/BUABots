@@ -25,6 +25,7 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
   const gt = useGT();
   const [frame, setFrame] = useState<Frame>();
   const [error, setError] = useState("");
+  const [previewError, setPreviewError] = useState("");
   const [folder, setFolder] = useState("");
   const [files, setFiles] = useState<LocalFile[]>([]);
   const queue = useRef(Promise.resolve());
@@ -34,6 +35,8 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
   useEffect(() => {
     const controller = new AbortController();
     let timer: number;
+    let previous = "";
+    let unchanged = 0;
     async function refresh() {
       if (!document.hidden) {
         try {
@@ -42,15 +45,24 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
             body: "{}",
             signal: controller.signal,
           });
-          if (!controller.signal.aborted) setFrame(result.value);
+          if (!controller.signal.aborted) {
+            setPreviewError("");
+            unchanged = previous === result.value.frame ? unchanged + 1 : 0;
+            previous = result.value.frame;
+            setFrame(result.value);
+          }
         } catch (e) {
-          if (!controller.signal.aborted) setError(String(e));
+          if (!controller.signal.aborted) setPreviewError(String(e));
         }
       }
       if (!controller.signal.aborted)
         timer = window.setTimeout(
           refresh,
-          control && Date.now() - lastInput.current < 3000 ? 160 : 850,
+          control && Date.now() - lastInput.current < 3000
+            ? 160
+            : unchanged > 5 && !control
+              ? 2000
+              : 850,
         );
     }
     void refresh();
@@ -145,6 +157,11 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
             <FolderOpenIcon size={14} />
             <T>Files</T>
           </button>
+        </div>
+      )}
+      {previewError && (
+        <div className="bg-background p-1 text-center text-xs text-muted-foreground">
+          {previewError}
         </div>
       )}
       {error && (
