@@ -241,6 +241,30 @@ const runBotSlashCommand = Effect.fn("BuabotHttp.runBotSlashCommand")(function* 
   };
 });
 
+const windowsTool = {
+  name: "windows",
+  description:
+    "Operate only this bot's Windows host windows. Open default, zen, firefox, chrome, msedge or files. Snapshot via shot before click or scroll. Use fractional x,y in [0,1) and signed wheel delta. The real pointer moves.",
+  inputSchema: {
+    type: "object",
+    required: ["op"],
+    properties: {
+      op: {
+        type: "string",
+        enum: ["open", "switch", "list", "shot", "click", "scroll", "key", "type"],
+      },
+      app: { type: "string" },
+      url: { type: "string" },
+      id: { type: "integer" },
+      x: { type: "number" },
+      y: { type: "number" },
+      delta: { type: "integer" },
+      key: { type: "string" },
+      text: { type: "string" },
+    },
+  },
+};
+
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
@@ -566,9 +590,9 @@ export const layer = Layer.unwrap(
           );
         }
         if (native) {
-          if (name === "start" || name === "stop") return jsonResponse(yield* host({ op: name }));
           if (windows.current(bot)?.human_needed)
             return jsonResponse({ error: "User has control" }, 409);
+          if (name === "start" || name === "stop") return jsonResponse(yield* host({ op: name }));
           if (name === "windows") {
             if (
               !params ||
@@ -583,6 +607,7 @@ export const layer = Layer.unwrap(
             return jsonResponse(yield* host(params));
           }
           if (!connections.status(botId).personal) {
+            if (name === "catalog") return jsonResponse({ value: [windowsTool] });
             if (name === "snapshot")
               return jsonResponse(
                 yield* host({
@@ -666,6 +691,8 @@ export const layer = Layer.unwrap(
               ? { op: "catalog" }
               : { op: "tool", args: { name, params, observe: observe === true } };
         const reply = yield* connections.call(bot, agui, call);
+        if (native && name === "catalog" && Array.isArray(reply.value))
+          return jsonResponse({ value: [windowsTool, ...reply.value] });
         // Direct scripts sometimes expect an MCP envelope. Keep the legacy value for installed helpers.
         return jsonResponse(
           call.op === "tool" && Array.isArray(reply.value) && observe === undefined
