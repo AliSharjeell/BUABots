@@ -165,7 +165,7 @@ export class MiniDesktopCursorController {
       "position: absolute",
       "inset: 0",
       "pointer-events: none",
-      "z-index: 30",
+      "z-index: 2147483647",
       "overflow: hidden",
       "contain: layout style",
     ].join("; ");
