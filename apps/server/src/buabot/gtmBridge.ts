@@ -30,13 +30,38 @@ export interface GtmOAuthConfig {
 
 export interface GtmSentRecord {
   readonly id: string;
+  readonly botId?: string | null;
+  readonly botName?: string;
+  readonly direction?: "outbound" | "inbound";
   readonly fromEmail: string;
   readonly toEmail: string;
   readonly subject: string;
   readonly bodyPreview: string;
-  readonly status: "sent" | "dry_run";
+  readonly body?: string;
+  readonly messageId?: string;
+  readonly inReplyTo?: string;
+  readonly status: "sent" | "dry_run" | "received";
   readonly spamScore: number;
   readonly sentAt: string;
+  readonly read?: boolean;
+}
+
+export interface GtmEmailMessage {
+  readonly id: string;
+  readonly botId: string | null;
+  readonly botName: string;
+  readonly direction: "outbound" | "inbound";
+  readonly fromEmail: string;
+  readonly toEmail: string;
+  readonly subject: string;
+  readonly bodyPreview: string;
+  readonly body: string;
+  readonly messageId: string;
+  readonly inReplyTo: string;
+  readonly status: "sent" | "dry_run" | "received";
+  readonly spamScore: number;
+  readonly sentAt: string;
+  readonly read: boolean;
 }
 
 export interface SpamRiskReport {
@@ -277,6 +302,8 @@ display_name = (payload.get("display_name") or "").strip()
 msg["From"] = f"{display_name} <{from_email}>" if display_name else from_email
 msg["To"] = payload["to_email"]
 msg["Subject"] = payload["subject"]
+if payload.get("message_id"):
+    msg["Message-ID"] = payload["message_id"]
 if payload.get("in_reply_to"):
     msg["In-Reply-To"] = payload["in_reply_to"]
     msg["References"] = payload["in_reply_to"]
@@ -299,6 +326,110 @@ with smtplib.SMTP(host, port, timeout=25) as server:
         server.login(from_email, payload["app_password"])
     server.send_message(msg)
 print(json.dumps({"ok": True, "data": {"sent": True}}))
+`;
+
+const IMAP_SYNC_SCRIPT = `
+import email, imaplib, json, re, sys
+from email.header import decode_header
+from email.utils import parseaddr, parsedate_to_datetime
+
+payload = json.loads(sys.stdin.read())
+mailbox_email = payload["email"]
+auth_type = payload.get("auth_type") or "app_password"
+limit = int(payload.get("limit") or 35)
+
+def dec_header(val):
+    if not val:
+        return ""
+    parts = []
+    for chunk, enc in decode_header(val):
+        if isinstance(chunk, bytes):
+            parts.append(chunk.decode(enc or "utf-8", errors="replace"))
+        else:
+            parts.append(str(chunk))
+    return "".join(parts).strip()
+
+def extract_body(msg):
+    if msg.is_multipart():
+        plain = ""
+        html = ""
+        for part in msg.walk():
+            ctype = (part.get_content_type() or "").lower()
+            disp = str(part.get("Content-Disposition") or "").lower()
+            if "attachment" in disp:
+                continue
+            raw = part.get_payload(decode=True)
+            if not raw:
+                continue
+            charset = part.get_content_charset() or "utf-8"
+            text = raw.decode(charset, errors="replace")
+            if ctype == "text/plain" and not plain:
+                plain = text
+            elif ctype == "text/html" and not html:
+                html = text
+        if plain:
+            return plain.strip()
+        if html:
+            return re.sub(r"<[^>]+>", " ", html).strip()
+        return ""
+    raw = msg.get_payload(decode=True)
+    if not raw:
+        return str(msg.get_payload() or "").strip()
+    charset = msg.get_content_charset() or "utf-8"
+    return raw.decode(charset, errors="replace").strip()
+
+imap = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=25)
+try:
+    if auth_type == "oauth" and payload.get("access_token"):
+        auth_bytes = f"user={mailbox_email}\\x01auth=Bearer {payload['access_token']}\\x01\\x01".encode("utf-8")
+        imap.authenticate("XOAUTH2", lambda _challenge: auth_bytes)
+    else:
+        imap.login(mailbox_email, payload["app_password"])
+    imap.select("INBOX", readonly=True)
+    typ, data = imap.search(None, "ALL")
+    if typ != "OK" or not data or not data[0]:
+        print(json.dumps({"ok": True, "data": {"messages": []}}))
+        sys.exit(0)
+    ids = data[0].split()[-limit:]
+    messages = []
+    for num in reversed(ids):
+        ftyp, fdata = imap.fetch(num, "(BODY.PEEK[])")
+        if ftyp != "OK" or not fdata or not isinstance(fdata[0], tuple):
+            continue
+        raw_bytes = fdata[0][1]
+        msg = email.message_from_bytes(raw_bytes)
+        from_addr = parseaddr(dec_header(msg.get("From")))[1].strip().lower()
+        to_addr = parseaddr(dec_header(msg.get("To")))[1].strip().lower() or mailbox_email
+        if not from_addr or from_addr == mailbox_email.lower():
+            continue
+        subj = dec_header(msg.get("Subject")) or "(no subject)"
+        msg_id = (msg.get("Message-ID") or "").strip()
+        in_reply_to = (msg.get("In-Reply-To") or "").strip()
+        references = (msg.get("References") or "").strip()
+        date_raw = msg.get("Date") or ""
+        iso_date = ""
+        if date_raw:
+            try:
+                iso_date = parsedate_to_datetime(date_raw).isoformat()
+            except Exception:
+                iso_date = ""
+        body = extract_body(msg)[:4000]
+        messages.append({
+            "from_email": from_addr,
+            "to_email": to_addr,
+            "subject": subj,
+            "body": body,
+            "message_id": msg_id,
+            "in_reply_to": in_reply_to,
+            "references": references,
+            "sent_at": iso_date,
+        })
+    print(json.dumps({"ok": True, "data": {"messages": messages}}))
+finally:
+    try:
+        imap.logout()
+    except Exception:
+        pass
 `;
 
 export function createGtmBridge(
@@ -596,6 +727,27 @@ export function createGtmBridge(
     return sorted[0]!;
   };
 
+  const normalizeRecord = (record: GtmSentRecord): GtmEmailMessage => ({
+    id: record.id,
+    botId: record.botId ?? null,
+    botName: record.botName ?? "",
+    direction: record.direction === "inbound" ? "inbound" : "outbound",
+    fromEmail: record.fromEmail,
+    toEmail: record.toEmail,
+    subject: record.subject,
+    bodyPreview: record.bodyPreview,
+    body: record.body ?? record.bodyPreview,
+    messageId: record.messageId ?? "",
+    inReplyTo: record.inReplyTo ?? "",
+    status: record.status ?? "sent",
+    spamScore: record.spamScore ?? 0,
+    sentAt: record.sentAt,
+    read: record.read ?? true,
+  });
+
+  const loadMessages = (): GtmEmailMessage[] =>
+    readJson<GtmSentRecord[]>(historyPath, []).map(normalizeRecord);
+
   const sendEmail = async (input: {
     readonly toEmail: string;
     readonly subject: string;
@@ -604,6 +756,8 @@ export function createGtmBridge(
     readonly inReplyTo?: string;
     readonly dryRun?: boolean;
     readonly allowRisky?: boolean;
+    readonly botId?: string | null;
+    readonly botName?: string;
   }) => {
     const toEmail = input.toEmail.trim().toLowerCase();
     if (!toEmail || !toEmail.includes("@")) throw new Error("Provide a valid recipient email.");
@@ -615,6 +769,8 @@ export function createGtmBridge(
     }
     const mailbox = pickBestMailbox(input.fromEmail);
     const sentAt = nowIso();
+    const senderDomain = mailbox.email.split("@")[1] || "gmail.com";
+    const messageId = `<buabot.${NodeCrypto.randomBytes(8).toString("hex")}@${senderDomain}>`;
     if (!input.dryRun) {
       const accessToken =
         mailbox.authType === "oauth" ? await refreshOAuthAccessToken(mailbox) : "";
@@ -631,6 +787,7 @@ export function createGtmBridge(
           to_email: toEmail,
           subject: input.subject,
           body: input.body,
+          message_id: messageId,
           ...(input.inReplyTo ? { in_reply_to: input.inReplyTo } : {}),
         },
         30_000,
@@ -642,22 +799,163 @@ export function createGtmBridge(
       );
       writeJsonAtomic(mailboxesPath, updated);
     }
-    const record: GtmSentRecord = {
+    const record: GtmEmailMessage = {
       id: `msg_${NodeCrypto.randomBytes(5).toString("hex")}`,
+      botId: input.botId ?? null,
+      botName: (input.botName ?? "").trim(),
+      direction: "outbound",
       fromEmail: mailbox.email,
       toEmail,
       subject: input.subject,
       bodyPreview: input.body.slice(0, 180),
+      body: input.body,
+      messageId,
+      inReplyTo: input.inReplyTo ?? "",
       status: input.dryRun ? "dry_run" : "sent",
       spamScore: spamRisk.score,
       sentAt,
+      read: true,
     };
-    const history = [record, ...readJson<GtmSentRecord[]>(historyPath, [])].slice(0, 200);
+    const history = [record, ...loadMessages()].slice(0, 1000);
     writeJsonAtomic(historyPath, history);
     return {
       ok: true,
       ...record,
       spamRisk,
+    };
+  };
+
+  const listMessages = (filter?: {
+    readonly botId?: string;
+    readonly direction?: "all" | "outbound" | "inbound";
+    readonly limit?: number;
+  }): ReadonlyArray<GtmEmailMessage> => {
+    const limit = Math.max(1, Math.min(500, filter?.limit ?? 200));
+    const all = loadMessages();
+    const filtered = all.filter((msg) => {
+      if (filter?.direction && filter.direction !== "all" && msg.direction !== filter.direction) {
+        return false;
+      }
+      if (filter?.botId && filter.botId !== "all") {
+        if (filter.botId === "unassigned") return !msg.botId;
+        return msg.botId === filter.botId;
+      }
+      return true;
+    });
+    return filtered
+      .toSorted((a, b) => (b.sentAt || "").localeCompare(a.sentAt || ""))
+      .slice(0, limit);
+  };
+
+  const syncImapReplies = async () => {
+    const mailboxes = loadMailboxes().filter((mb) => mb.status === "ready");
+    if (mailboxes.length === 0) {
+      return { ok: true, syncedCount: 0, totalMessages: loadMessages().length, errors: [] };
+    }
+    const existing = loadMessages();
+    const outboundByMsgId = new Map<string, GtmEmailMessage>();
+    const outboundByRecipient = new Map<string, GtmEmailMessage>();
+    const existingKeys = new Set<string>();
+
+    for (const msg of existing) {
+      if (msg.messageId) existingKeys.add(msg.messageId);
+      existingKeys.add(`${msg.direction}|${msg.fromEmail}|${msg.subject}|${msg.sentAt}`);
+      if (msg.direction === "outbound") {
+        if (msg.messageId) outboundByMsgId.set(msg.messageId, msg);
+        if (!outboundByRecipient.has(msg.toEmail.toLowerCase())) {
+          outboundByRecipient.set(msg.toEmail.toLowerCase(), msg);
+        }
+      }
+    }
+
+    const incoming: GtmEmailMessage[] = [];
+    const errors: string[] = [];
+
+    for (const mb of mailboxes) {
+      try {
+        const accessToken = mb.authType === "oauth" ? await refreshOAuthAccessToken(mb) : "";
+        const res = await runPythonJson<{
+          readonly messages?: ReadonlyArray<{
+            readonly from_email: string;
+            readonly to_email: string;
+            readonly subject: string;
+            readonly body: string;
+            readonly message_id: string;
+            readonly in_reply_to: string;
+            readonly references: string;
+            readonly sent_at: string;
+          }>;
+        }>(
+          ["-c", IMAP_SYNC_SCRIPT],
+          {
+            email: mb.email,
+            auth_type: mb.authType,
+            app_password: mb.appPassword,
+            access_token: accessToken,
+            limit: 35,
+          },
+          30_000,
+        );
+        for (const raw of res.messages ?? []) {
+          const dedupKey =
+            raw.message_id || `inbound|${raw.from_email}|${raw.subject}|${raw.sent_at || nowIso()}`;
+          if (existingKeys.has(dedupKey)) continue;
+
+          // Match reply back to the originating bot via In-Reply-To / References or sender address.
+          let matched: GtmEmailMessage | undefined;
+          const refTokens = `${raw.in_reply_to} ${raw.references}`
+            .split(/\s+/)
+            .map((token) => token.trim())
+            .filter(Boolean);
+          for (const token of refTokens) {
+            const hit = outboundByMsgId.get(token);
+            if (hit) {
+              matched = hit;
+              break;
+            }
+          }
+          if (!matched) {
+            matched = outboundByRecipient.get(raw.from_email.toLowerCase());
+          }
+          const isReply = Boolean(matched || /^re:/i.test(raw.subject.trim()));
+          if (!isReply) continue;
+
+          const record: GtmEmailMessage = {
+            id: `msg_${NodeCrypto.randomBytes(5).toString("hex")}`,
+            botId: matched?.botId ?? null,
+            botName: matched?.botName ?? "",
+            direction: "inbound",
+            fromEmail: raw.from_email,
+            toEmail: raw.to_email || mb.email,
+            subject: raw.subject,
+            bodyPreview: raw.body.slice(0, 180),
+            body: raw.body,
+            messageId: raw.message_id,
+            inReplyTo: raw.in_reply_to,
+            status: "received",
+            spamScore: 0,
+            sentAt: raw.sent_at || nowIso(),
+            read: false,
+          };
+          existingKeys.add(dedupKey);
+          incoming.push(record);
+        }
+      } catch (err) {
+        errors.push(`${mb.email}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
+    const merged = [...incoming, ...existing]
+      .toSorted((a, b) => (b.sentAt || "").localeCompare(a.sentAt || ""))
+      .slice(0, 1000);
+    if (incoming.length > 0) {
+      writeJsonAtomic(historyPath, merged);
+    }
+    return {
+      ok: true,
+      syncedCount: incoming.length,
+      totalMessages: merged.length,
+      errors,
     };
   };
 
@@ -686,7 +984,9 @@ export function createGtmBridge(
     addGmailMailbox,
     removeMailbox,
     sendEmail,
-    listHistory: (limit = 20) => readJson<GtmSentRecord[]>(historyPath, []).slice(0, limit),
+    listMessages,
+    syncImapReplies,
+    listHistory: (limit = 20) => loadMessages().slice(0, limit),
     findLeads: (input: {
       readonly industry: string;
       readonly region?: string;
