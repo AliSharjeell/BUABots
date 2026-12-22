@@ -399,37 +399,41 @@ export function LeadFinderView() {
               <T>Share to Bot</T>
             </GlassButton>
             {shareMenuOpen ? (
-              <Glass
-                variant="regular"
-                style={{ borderRadius: 14 }}
-                className="absolute top-full right-0 z-50 mt-1.5 w-60 overflow-hidden p-1.5 shadow-xl"
-              >
-                <div className="px-2 py-1 text-3xs font-medium text-muted-foreground">
-                  <T>Send leads CSV to a bot chat</T>
-                </div>
-                <div className="max-h-64 overflow-y-auto">
-                  {bots.map((bot) => (
-                    <button
-                      key={bot.id}
-                      type="button"
-                      disabled={sharingBotId !== null}
-                      onClick={() => void handleShareToBot(bot.id)}
-                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-white/10 disabled:opacity-50"
-                    >
-                      <BotAvatarCanvas avatar={bot.avatar} state={bot.status} size={22} still />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate font-medium text-foreground">{bot.name}</div>
-                        {bot.role ? (
-                          <div className="truncate text-3xs text-muted-foreground">{bot.role}</div>
+              <div className="absolute top-full right-0 z-50 mt-1.5 w-60">
+                <Glass
+                  variant="regular"
+                  style={{ borderRadius: 14 }}
+                  className="overflow-hidden p-1.5 shadow-xl"
+                >
+                  <div className="px-2 py-1 text-3xs font-medium text-muted-foreground">
+                    <T>Send leads CSV to a bot chat</T>
+                  </div>
+                  <div className="max-h-64 overflow-y-auto">
+                    {bots.map((bot) => (
+                      <button
+                        key={bot.id}
+                        type="button"
+                        disabled={sharingBotId !== null}
+                        onClick={() => void handleShareToBot(bot.id)}
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-white/10 disabled:opacity-50"
+                      >
+                        <BotAvatarCanvas avatar={bot.avatar} state={bot.status} size={22} still />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-medium text-foreground">{bot.name}</div>
+                          {bot.role ? (
+                            <div className="truncate text-3xs text-muted-foreground">
+                              {bot.role}
+                            </div>
+                          ) : null}
+                        </div>
+                        {sharingBotId === bot.id ? (
+                          <Loader2Icon className="size-3 animate-spin text-muted-foreground" />
                         ) : null}
-                      </div>
-                      {sharingBotId === bot.id ? (
-                        <Loader2Icon className="size-3 animate-spin text-muted-foreground" />
-                      ) : null}
-                    </button>
-                  ))}
-                </div>
-              </Glass>
+                      </button>
+                    ))}
+                  </div>
+                </Glass>
+              </div>
             ) : null}
           </div>
         </div>
