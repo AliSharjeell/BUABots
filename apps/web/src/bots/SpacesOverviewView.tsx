@@ -1,12 +1,6 @@
+import { Button as GlassButton } from "glisse";
 import { T, useGT } from "gt-react";
-import {
-  ArrowLeftIcon,
-  GlobeIcon,
-  LayoutGridIcon,
-  MonitorIcon,
-  PlayIcon,
-  SquareIcon,
-} from "lucide-react";
+import { ArrowLeftIcon, LayoutGridIcon, PlayIcon, SquareIcon } from "lucide-react";
 
 import { isElectron } from "../env";
 import { cn, isMacPlatform } from "../lib/utils";
@@ -49,16 +43,12 @@ function computeTerminalPaneGrid(count: number): { readonly cols: number; readon
 function SpacePaneCard({ bot, compact }: { readonly bot: BotRecord; readonly compact: boolean }) {
   const gt = useGT();
   const selectBot = useBotStore((s) => s.selectBot);
-  const startDesktop = useBotStore((s) => s.startDesktop);
   const stopDesktop = useBotStore((s) => s.stopDesktop);
   const switchBotRuntimeMode = useBotStore((s) => s.switchBotRuntimeMode);
   const busy = useBotStore((s) => Boolean(s.desktopBusyBotIds[bot.id]));
 
   const desktop = bot.liveDesktop;
   const isRunning = desktop !== null;
-  const isBrowserOnly =
-    (isRunning ? desktop.os_platform : bot.desktop.osPlatform) === "windows-native" ||
-    bot.desktop.lite;
   const isLegacyWindows =
     (isRunning ? desktop.os_platform : bot.desktop.osPlatform) === "windows-native";
   const novncUrl =
@@ -85,54 +75,37 @@ function SpacePaneCard({ bot, compact }: { readonly bot: BotRecord; readonly com
               isRunning ? "bg-success" : "bg-muted-foreground/40",
             )}
           />
-          {!compact ? (
+          {!compact && desktop?.display ? (
             <span className="shrink-0 rounded bg-muted px-1 py-0.5 font-mono text-3xs text-muted-foreground">
-              {isBrowserOnly ? gt`Browser` : gt`WSL`}
+              {desktop.display}
             </span>
           ) : null}
         </button>
 
         <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void switchBotRuntimeMode(bot.id, "linux", true, {
-                lite: !isBrowserOnly,
-                ...(!isBrowserOnly
-                  ? { url: bot.desktop.defaultUrl || "https://www.google.com/" }
-                  : {}),
-              })
-            }
-            className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-1.5 py-0.5 text-3xs font-medium text-foreground disabled:opacity-50"
-          >
-            {isBrowserOnly ? (
-              <MonitorIcon className="size-2.5" />
-            ) : (
-              <GlobeIcon className="size-2.5" />
-            )}
-            {!compact ? (isBrowserOnly ? gt`WSL` : gt`Browser`) : null}
-          </button>
           {isRunning ? (
-            <button
+            <GlassButton
               type="button"
-              disabled={busy}
+              size="sm"
+              destructive
+              loading={busy}
+              aria-label={gt`Stop ${bot.name}`}
+              icon={<SquareIcon className="size-2.5" />}
               onClick={() => void stopDesktop(bot.id)}
-              className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-1.5 py-0.5 text-3xs font-medium text-destructive disabled:opacity-50"
             >
-              <SquareIcon className="size-2.5" />
               {!compact ? <T>Stop</T> : null}
-            </button>
+            </GlassButton>
           ) : (
-            <button
+            <GlassButton
               type="button"
-              disabled={busy}
-              onClick={() => void startDesktop(bot.id)}
-              className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-1.5 py-0.5 text-3xs font-medium text-foreground disabled:opacity-50"
+              size="sm"
+              loading={busy}
+              aria-label={gt`Start ${bot.name}`}
+              icon={<PlayIcon className="size-2.5" />}
+              onClick={() => void switchBotRuntimeMode(bot.id, "linux", true, { lite: false })}
             >
-              <PlayIcon className="size-2.5" />
               {!compact ? (busy ? gt`Booting...` : gt`Start`) : null}
-            </button>
+            </GlassButton>
           )}
         </div>
       </div>
@@ -157,38 +130,22 @@ function SpacePaneCard({ bot, compact }: { readonly bot: BotRecord; readonly com
             </span>
           )
         ) : (
-          <div className="flex flex-col items-center gap-1.5 px-3 text-center">
+          <div className="flex flex-col items-center gap-2 px-3 text-center">
             <BotAvatarCanvas avatar={bot.avatar} state="idle" size={compact ? 32 : 46} still />
             {!compact ? (
               <p className="text-3xs text-muted-foreground">
-                <T>Space sleeping (0 MiB RAM)</T>
+                <T>Desktop sleeping (0 MiB RAM)</T>
               </p>
             ) : null}
-            <div className="flex flex-wrap items-center justify-center gap-1">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void switchBotRuntimeMode(bot.id, "linux", true, {
-                    lite: true,
-                    url: bot.desktop.defaultUrl || "https://www.google.com/",
-                  })
-                }
-                className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-3xs font-medium text-foreground disabled:opacity-50"
-              >
-                <GlobeIcon className="size-2.5" />
-                <T>Browser</T>
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void switchBotRuntimeMode(bot.id, "linux", true, { lite: false })}
-                className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-3xs font-medium text-foreground disabled:opacity-50"
-              >
-                <MonitorIcon className="size-2.5" />
-                <T>WSL</T>
-              </button>
-            </div>
+            <GlassButton
+              type="button"
+              size="sm"
+              loading={busy}
+              icon={<PlayIcon className="size-2.5" />}
+              onClick={() => void switchBotRuntimeMode(bot.id, "linux", true, { lite: false })}
+            >
+              <T>Start Desktop</T>
+            </GlassButton>
           </div>
         )}
       </div>
@@ -223,14 +180,14 @@ export function SpacesOverviewView() {
           <div className="md:hidden">
             <SidebarTrigger aria-label={gt`Toggle sidebar`} />
           </div>
-          <button
+          <GlassButton
             type="button"
+            size="sm"
+            icon={<ArrowLeftIcon className="size-3" />}
             onClick={returnToBotWorkspace}
-            className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-2xs font-medium text-foreground"
           >
-            <ArrowLeftIcon className="size-3" />
             <T>Back</T>
-          </button>
+          </GlassButton>
           <LayoutGridIcon className="size-4 text-primary" />
           <h1 className="truncate text-sm font-semibold text-foreground">
             <T>All Spaces</T>
