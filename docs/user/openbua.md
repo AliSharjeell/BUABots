@@ -4,7 +4,7 @@ Open a bot's chat, choose a model that can run workspace commands, and choose wh
 
 ## Use a private browser on Windows
 
-On the server PC, install full Playwright Chromium with `pnpm exec playwright install chromium` from the BUABot server package. In the OpenBUA checkout, run `npm ci`, `npm run build` and `npm run install:private-browser`. Restart the bot browser after updating OpenBUA.
+On the server PC, install full Playwright Chromium with `pnpm exec playwright-core install chromium` from the BUABot server package. In the OpenBUA checkout, run `npm ci`, `npm run build` and `npm run install:private-browser`. Restart the bot browser after updating OpenBUA.
 
 Stop the current desktop, edit the bot, choose **Mini-Desktop → Private browser**, save and start it. Existing Windows host bots use this mode too. Each bot has its own Chromium profile. Choose **Take Control**, sign in inside the preview, then choose **Hand Back**. **Stop** closes the browser and keeps its profile for next time. This mode runs without WSL and cannot open native Windows apps or reuse your personal browser session.
 
