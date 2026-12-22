@@ -130,7 +130,12 @@ interface BotStoreState {
   closeCreator: () => void;
   createBot: (payload: CreateBotPayload) => Promise<BotRecord>;
   quickCreateBot: () => Promise<BotRecord>;
-  switchBotRuntimeMode: (id: string, targetOs: BotDesktopOs, autoBoot?: boolean) => Promise<void>;
+  switchBotRuntimeMode: (
+    id: string,
+    targetOs: BotDesktopOs,
+    autoBoot?: boolean,
+    options?: { readonly lite?: boolean; readonly url?: string },
+  ) => Promise<void>;
   openServiceLogin: (service: {
     readonly id: string;
     readonly label: string;
@@ -157,6 +162,24 @@ interface BotStoreState {
 }
 
 const SELECTED_BOT_STORAGE_KEY = "buabot:selected-bot-id";
+const AUTH_SPACE_IDLE_CLOSE_MS = 15_000;
+let authSpaceCloseTimer: number | null = null;
+
+function cancelAuthSpaceAutoClose(): void {
+  if (authSpaceCloseTimer !== null) {
+    window.clearTimeout(authSpaceCloseTimer);
+    authSpaceCloseTimer = null;
+  }
+}
+
+function scheduleAuthSpaceAutoClose(): void {
+  if (typeof window === "undefined") return;
+  cancelAuthSpaceAutoClose();
+  authSpaceCloseTimer = window.setTimeout(() => {
+    authSpaceCloseTimer = null;
+    void buabotApi.closeAuthSpace().catch(() => {});
+  }, AUTH_SPACE_IDLE_CLOSE_MS);
+}
 
 function readStoredSelectedBotId(): string | null {
   try {
@@ -224,11 +247,17 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
   },
 
   selectBot: (id) => {
+    if (get().mainPanelMode === "auth" || get().serviceLogin !== null) {
+      scheduleAuthSpaceAutoClose();
+    }
     writeStoredSelectedBotId(id);
     set({ selectedBotId: id, mainPanelMode: "bot", serviceLogin: null });
   },
 
   setWorkspaceLayout: (layout) => {
+    if (get().mainPanelMode === "auth" || get().serviceLogin !== null) {
+      scheduleAuthSpaceAutoClose();
+    }
     set({
       workspaceLayout: layout,
       mainPanelMode: "bot",
@@ -237,22 +266,37 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
   },
 
   openGmailView: () => {
+    if (get().mainPanelMode === "auth" || get().serviceLogin !== null) {
+      scheduleAuthSpaceAutoClose();
+    }
     set({ mainPanelMode: "gmail", serviceLogin: null });
   },
 
   openSpacesOverview: () => {
+    if (get().mainPanelMode === "auth" || get().serviceLogin !== null) {
+      scheduleAuthSpaceAutoClose();
+    }
     set({ mainPanelMode: "spaces", serviceLogin: null });
   },
 
   openLeadsView: () => {
+    if (get().mainPanelMode === "auth" || get().serviceLogin !== null) {
+      scheduleAuthSpaceAutoClose();
+    }
     set({ mainPanelMode: "leads", serviceLogin: null });
   },
 
   openEmailsView: () => {
+    if (get().mainPanelMode === "auth" || get().serviceLogin !== null) {
+      scheduleAuthSpaceAutoClose();
+    }
     set({ mainPanelMode: "emails", serviceLogin: null });
   },
 
   returnToBotWorkspace: () => {
+    if (get().mainPanelMode === "auth" || get().serviceLogin !== null) {
+      scheduleAuthSpaceAutoClose();
+    }
     set({ mainPanelMode: "bot", serviceLogin: null });
   },
 
@@ -336,7 +380,7 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
     }
   },
 
-  switchBotRuntimeMode: async (id, targetOs, autoBoot = true) => {
+  switchBotRuntimeMode: async (id, targetOs, autoBoot = true, options) => {
     const bot = get().bots.find((b) => b.id === id);
     if (!bot) return;
     set((state) => ({
@@ -345,18 +389,34 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
     }));
     try {
       const currentOs = bot.desktop.osPlatform ?? "linux";
-      if (currentOs !== targetOs) {
+      const nextLite = options?.lite !== undefined ? options.lite : bot.desktop.lite;
+      const nextUrl = options?.url !== undefined ? options.url : bot.desktop.defaultUrl;
+      const configChanged =
+        currentOs !== targetOs ||
+        nextLite !== bot.desktop.lite ||
+        nextUrl !== bot.desktop.defaultUrl;
+
+      if (configChanged) {
         if (bot.liveDesktop) {
+          await buabotApi.syncBack(id).catch(() => {});
           await buabotApi.stopDesktop(id).catch(() => {});
         }
         await get().updateBot(id, {
-          desktop: { ...bot.desktop, osPlatform: targetOs },
+          desktop: {
+            ...bot.desktop,
+            osPlatform: targetOs,
+            lite: nextLite,
+            defaultUrl: nextUrl,
+          },
         });
       }
       if (autoBoot) {
         const latest = get().bots.find((b) => b.id === id);
-        if (!latest?.liveDesktop || currentOs !== targetOs) {
-          const res = await buabotApi.startDesktop(id);
+        if (!latest?.liveDesktop || configChanged) {
+          const res = await buabotApi.startDesktop(id, {
+            lite: nextLite,
+            ...(nextUrl ? { url: nextUrl } : {}),
+          });
           set((state) => ({
             bots: state.bots.map((item) =>
               item.id === id ? { ...item, liveDesktop: res.desktop } : item,
@@ -374,6 +434,7 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
   },
 
   openServiceLogin: async (service) => {
+    cancelAuthSpaceAutoClose();
     set({ serviceLoginBusyId: service.id, error: null });
     set({
       mainPanelMode: "auth",
@@ -413,7 +474,9 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
     const active = get().serviceLogin;
     set({ serviceLogin: null, mainPanelMode: "bot" });
     if (active) {
+      // Sync immediately and automatically shut down the shared auth space after 15s of inactivity.
       await buabotApi.closeAuthSpace().catch(() => {});
+      cancelAuthSpaceAutoClose();
     }
   },
 
