@@ -57,9 +57,12 @@ function SpacePaneCard({ bot, compact }: { readonly bot: BotRecord; readonly com
   const desktop = bot.liveDesktop;
   const isRunning = desktop !== null;
   const isBrowserOnly =
+    (isRunning ? desktop.os_platform : bot.desktop.osPlatform) === "windows-native" ||
+    bot.desktop.lite;
+  const isLegacyWindows =
     (isRunning ? desktop.os_platform : bot.desktop.osPlatform) === "windows-native";
   const novncUrl =
-    isRunning && !isBrowserOnly ? buildPaneNovncUrl(desktop.novnc_url, desktop.novnc_port) : null;
+    isRunning && !isLegacyWindows ? buildPaneNovncUrl(desktop.novnc_url, desktop.novnc_port) : null;
 
   return (
     <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
@@ -94,7 +97,12 @@ function SpacePaneCard({ bot, compact }: { readonly bot: BotRecord; readonly com
             type="button"
             disabled={busy}
             onClick={() =>
-              void switchBotRuntimeMode(bot.id, isBrowserOnly ? "linux" : "windows-native", true)
+              void switchBotRuntimeMode(bot.id, "linux", true, {
+                lite: !isBrowserOnly,
+                ...(!isBrowserOnly
+                  ? { url: bot.desktop.defaultUrl || "https://www.google.com/" }
+                  : {}),
+              })
             }
             className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-1.5 py-0.5 text-3xs font-medium text-foreground disabled:opacity-50"
           >
@@ -131,7 +139,7 @@ function SpacePaneCard({ bot, compact }: { readonly bot: BotRecord; readonly com
 
       <div className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-black/95">
         {isRunning ? (
-          isBrowserOnly ? (
+          isLegacyWindows ? (
             <WindowsPreview key={bot.id} id={bot.id} control={Boolean(desktop.human_needed)} />
           ) : novncUrl ? (
             <iframe
@@ -160,7 +168,12 @@ function SpacePaneCard({ bot, compact }: { readonly bot: BotRecord; readonly com
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void switchBotRuntimeMode(bot.id, "windows-native", true)}
+                onClick={() =>
+                  void switchBotRuntimeMode(bot.id, "linux", true, {
+                    lite: true,
+                    url: bot.desktop.defaultUrl || "https://www.google.com/",
+                  })
+                }
                 className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-3xs font-medium text-foreground disabled:opacity-50"
               >
                 <GlobeIcon className="size-2.5" />
@@ -169,7 +182,7 @@ function SpacePaneCard({ bot, compact }: { readonly bot: BotRecord; readonly com
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void switchBotRuntimeMode(bot.id, "linux", true)}
+                onClick={() => void switchBotRuntimeMode(bot.id, "linux", true, { lite: false })}
                 className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-3xs font-medium text-foreground disabled:opacity-50"
               >
                 <MonitorIcon className="size-2.5" />
