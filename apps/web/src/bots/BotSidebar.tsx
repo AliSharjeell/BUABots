@@ -126,35 +126,33 @@ export function BotSidebar() {
           </span>
         </button>
 
-        <div className="grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
-            data-active={mainPanelMode === "leads" ? "true" : "false"}
-            onClick={() => {
-              openLeadsView();
-              if (isMobile) setOpenMobile(false);
-              if (pathname !== "/") void navigate({ to: "/" });
-            }}
-            className="buabot-glass-card flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-2xs font-semibold text-sidebar-foreground transition-colors"
-          >
-            <UsersIcon className="size-3.5 shrink-0" />
-            <T>Lead Finder</T>
-          </button>
+        <button
+          type="button"
+          data-active={mainPanelMode === "leads" ? "true" : "false"}
+          onClick={() => {
+            openLeadsView();
+            if (isMobile) setOpenMobile(false);
+            if (pathname !== "/") void navigate({ to: "/" });
+          }}
+          className="buabot-glass-card flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-sidebar-foreground transition-colors"
+        >
+          <UsersIcon className="size-3.5 shrink-0" />
+          <T>Lead Finder</T>
+        </button>
 
-          <button
-            type="button"
-            data-active={mainPanelMode === "emails" ? "true" : "false"}
-            onClick={() => {
-              openEmailsView();
-              if (isMobile) setOpenMobile(false);
-              if (pathname !== "/") void navigate({ to: "/" });
-            }}
-            className="buabot-glass-card flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-2xs font-semibold text-sidebar-foreground transition-colors"
-          >
-            <MailIcon className="size-3.5 shrink-0" />
-            <T>Emails</T>
-          </button>
-        </div>
+        <button
+          type="button"
+          data-active={mainPanelMode === "emails" ? "true" : "false"}
+          onClick={() => {
+            openEmailsView();
+            if (isMobile) setOpenMobile(false);
+            if (pathname !== "/") void navigate({ to: "/" });
+          }}
+          className="buabot-glass-card flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-sidebar-foreground transition-colors"
+        >
+          <MailIcon className="size-3.5 shrink-0" />
+          <T>Emails</T>
+        </button>
       </div>
 
       <ServiceLoginTiles />
