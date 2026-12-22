@@ -5,7 +5,6 @@ import {
   BotIcon,
   CheckIcon,
   Columns2Icon,
-  GlobeIcon,
   MessageSquareIcon,
   MonitorIcon,
   PlusIcon,
@@ -18,7 +17,9 @@ import { BotAvatarCanvas } from "./BotAvatarCanvas";
 import { BotT3ChatPane } from "./BotT3ChatPane";
 import { useBotStore } from "./botStore";
 import { BotComputer } from "./Connections";
+import { EmailsView } from "./EmailsView";
 import { GmailAccountsView } from "./GmailAccountsView";
+import { LeadFinderView } from "./LeadFinderView";
 import { SpacesOverviewView } from "./SpacesOverviewView";
 
 const DESKTOP_WIDTH_STORAGE_KEY = "buabot:split-desktop-width-pct";
@@ -71,7 +72,6 @@ export function BotWorkspaceView() {
   const layout = useBotStore((s) => s.workspaceLayout);
   const setLayout = useBotStore((s) => s.setWorkspaceLayout);
   const mainPanelMode = useBotStore((s) => s.mainPanelMode);
-  const switchBotRuntimeMode = useBotStore((s) => s.switchBotRuntimeMode);
   const serviceLogin = useBotStore((s) => s.serviceLogin);
   const finishServiceLogin = useBotStore((s) => s.finishServiceLogin);
 
@@ -147,6 +147,14 @@ export function BotWorkspaceView() {
 
   if (mainPanelMode === "spaces") {
     return <SpacesOverviewView />;
+  }
+
+  if (mainPanelMode === "leads") {
+    return <LeadFinderView />;
+  }
+
+  if (mainPanelMode === "emails") {
+    return <EmailsView />;
   }
 
   if (mainPanelMode === "auth" && serviceLogin) {
@@ -344,37 +352,17 @@ export function BotWorkspaceView() {
             </button>
             <button
               type="button"
-              data-active={layout === "browser" ? "true" : "false"}
-              onClick={() => {
-                setLayout("browser");
-                void switchBotRuntimeMode(activeBot.id, "windows-native", true);
-              }}
+              data-active={layout === "display" ? "true" : "false"}
+              onClick={() => setLayout("display")}
               className={cn(
                 "flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors",
-                layout === "browser"
-                  ? "buabot-glass-pill text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <GlobeIcon className="size-3" />
-              <T>Browser</T>
-            </button>
-            <button
-              type="button"
-              data-active={layout === "desktop" ? "true" : "false"}
-              onClick={() => {
-                setLayout("desktop");
-                void switchBotRuntimeMode(activeBot.id, "linux", false);
-              }}
-              className={cn(
-                "flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors",
-                layout === "desktop"
+                layout === "display"
                   ? "buabot-glass-pill text-foreground"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
               <MonitorIcon className="size-3" />
-              <T>Desktop</T>
+              <T>Display</T>
             </button>
           </div>
         </div>
