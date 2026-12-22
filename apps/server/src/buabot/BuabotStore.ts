@@ -34,12 +34,12 @@ export interface BotAvatarConfig {
   readonly mood: BotAvatarMood;
 }
 
-export type BotDesktopOs =
-  | "linux"
-  | "macos-wsm"
-  | "macos-native"
-  | "windows-wacos"
-  | "windows-native";
+export type BotDesktopOs = "linux" | "macos-wsm" | "macos-native" | "windows-wacos";
+
+function normalizeOsPlatform(raw: string | undefined): BotDesktopOs {
+  if (raw === "macos-wsm" || raw === "macos-native" || raw === "windows-wacos") return raw;
+  return "linux";
+}
 
 export interface BotMobileDeviceTarget {
   readonly id: string;
@@ -221,17 +221,15 @@ export interface BuabotStoreHandle {
 
 function buildBotAgentsMarkdown(bot: BotRecord): string {
   const session = bot.desktop.sessionName;
-  const osPlatform: BotDesktopOs = bot.desktop.osPlatform ?? "linux";
+  const osPlatform: BotDesktopOs = normalizeOsPlatform(bot.desktop.osPlatform);
   const osLabel =
     osPlatform === "macos-wsm"
       ? "macOS (WSM on Windows)"
       : osPlatform === "macos-native"
         ? "Native macOS"
-        : osPlatform === "windows-native"
-          ? "private Chromium browser"
-          : osPlatform === "windows-wacos"
-            ? "Windows + WacOS"
-            : "Linux mini-desktop";
+        : osPlatform === "windows-wacos"
+          ? "Windows + WacOS"
+          : "Linux mini-desktop";
   const device = bot.desktop.deviceTarget ?? null;
   const macosSection =
     osPlatform === "macos-wsm" || osPlatform === "macos-native"
@@ -258,11 +256,10 @@ function buildBotAgentsMarkdown(bot: BotRecord): string {
     `You are **${bot.name}**, a BUA Spaces autonomous computer-use agent operating your own live ${osLabel} (\`${session}\`).`,
     "The user is watching your live workspace right beside this chat in real time.",
     "",
-    "## ALWAYS FIRST: Your Own Live Browser & Desktop",
-    `You ALWAYS have your own dedicated OpenBUA browser and workspace via \`node openbua.mjs\` in your current working directory (\`${session}\`).`,
-    "Browser cookies and logged-in sessions are automatically saved and shared between your lightweight standalone browser and your full WSL computer.",
-    "Choose which runtime to wake based on the task: run `node openbua.mjs start browser` for fast, simple browser-only tasks (low RAM, instant boot, full OpenBUA) unless the user explicitly asks for the WSL desktop or the task needs full desktop CUA (native apps, File Explorer, terminal), in which case run `node openbua.mjs start desktop`.",
-    "NEVER claim 'no browser session is available', 'no LinkedIn/WhatsApp session', or ask the user to 'reconnect the browser' without FIRST running `node openbua.mjs start browser` (or `start desktop`) and `node openbua.mjs tabs` / `node openbua.mjs state`.",
+    "## ALWAYS FIRST: Your Own Live WSL Desktop & Browser",
+    `You ALWAYS have your own dedicated isolated WSL desktop and OpenBUA Chrome browser via \`node openbua.mjs\` in your current working directory (\`${session}\`).`,
+    "Browser cookies, saved passwords, and logged-in sessions are automatically shared across all BUA Spaces desktops.",
+    "NEVER claim 'no browser session is available', 'no LinkedIn/WhatsApp session', or ask the user to 'reconnect the browser' without FIRST running `node openbua.mjs start` and `node openbua.mjs tabs` / `node openbua.mjs state`.",
     "If the active tab is `about:blank` or on a different site (including right after a context handoff or model switch), IMMEDIATELY navigate to the target URL with `node openbua.mjs open https://...` (for example `node openbua.mjs open https://www.linkedin.com/feed/`). Your browser automatically inherits all shared logged-in sessions across BUA Spaces. Only pause for sign-in if an actual login wall renders on screen AFTER navigating.",
     "",
     "## Bot Instructions",
@@ -288,22 +285,12 @@ function buildBotAgentsMarkdown(bot: BotRecord): string {
     "After a script or parsing error, recover with node openbua.mjs state or find LABEL. Continue independent items, track confirmed results and flag uncertain sends for review. Never resend to resolve uncertainty.",
     "For other actions use node openbua.mjs catalog then node openbua.mjs TOOL_NAME with a JSON object. Read node openbua.mjs workflow for recorded examples.",
     "Start your desktop with node openbua.mjs start. Stop only on request with node openbua.mjs stop. If personal Chrome disconnects, ask to reconnect and stay on that browser.",
-    ...(osPlatform === "windows-native"
-      ? [
-          "## Private browser and local files",
-          "Use node openbua.mjs start then open URL. Browser actions and screenshots use this bot's headless Chromium. Never launch a visible browser, Explorer, a desktop GUI, or paired personal Chrome. If login is needed, ask the user to Take Control inside BUABot and then Hand Back.",
-          "Use node openbua.mjs win list, win switch ID, win shot 480, win click X Y and win scroll X Y DELTA. X and Y are fractions from 0 to below 1. OpenBUA DOM commands and run batches are preferred.",
-          "For requested local files use node openbua.mjs win files downloads pdf or win files desktop image. Results are sorted by last modification. Read the returned path with local file tools or pdftotext. For an extension release, build it, then run node openbua.mjs pack DIST_FOLDER to put a ZIP in workspace. Check the manifest and archive before uploading.",
-          "Only attach user-authorized files to the verified destination. Use node openbua.mjs win upload FOLDER FILENAME HTTPS_ORIGIN [CSS_SELECTOR] with folder downloads, desktop or workspace. Quote filenames. An attachment may upload immediately. Check the result before submitting. Never infer release or publication approval from a request to prepare files.",
-        ]
-      : [
-          "## Realtime Visual Computer-Use Loop & Local Host Files",
-          `You have BOTH fast browser control (OpenBUA) AND full desktop CUA inside WSL Spaces (\`${session}\`). Set AGUI_AGENT_ID=${bot.id} for every agui command. Use only your own lease.`,
-          `For single-instance web apps like web.whatsapp.com, messages.google.com, or web.telegram.org, NEVER open a second tab; reuse the existing tab and avoid blind Start-Sleep loops.`,
-          `For local files on the user's Windows PC (videos to post on X, ZIPs to send on WhatsApp/LinkedIn, PDFs, resumes, images): list files with \`node openbua.mjs files downloads\`, \`node openbua.mjs files desktop\`, or \`node openbua.mjs files workspace\`, then attach directly to any web form via \`node openbua.mjs upload "FULL_FILE_PATH" [CSS_SELECTOR]\` (auto-translates Windows paths to WSL /mnt/c/...).`,
-          `For native desktop apps or visual file pickers, use CUA directly: \`agui open ${session} --app files\` (Windows Downloads/Desktop/Documents are bookmarked as Windows-Downloads, Windows-Desktop, Windows-Documents), \`agui open ${session} --app APP\`, \`agui state ${session}\`, \`agui click ${session} --el TOKEN\`, \`agui type ${session} TEXT\`, and \`agui shot ${session} -o ./screen.png\`. Use fresh tokens from --- screen ui ---.`,
-          `If OpenBUA is unavailable on the mini-desktop, fall back to \`agui browser-state ${session} --query LABEL\` and \`agui browser-click ${session} REF\`.`,
-        ]),
+    "## Realtime Visual Computer-Use Loop & Local Host Files",
+    `You have BOTH fast browser control (OpenBUA) AND full desktop CUA inside WSL Spaces (\`${session}\`). Set AGUI_AGENT_ID=${bot.id} for every agui command. Use only your own lease.`,
+    `For single-instance web apps like web.whatsapp.com, messages.google.com, or web.telegram.org, NEVER open a second tab; reuse the existing tab and avoid blind Start-Sleep loops.`,
+    `For local files on the user's Windows PC (videos to post on X, ZIPs to send on WhatsApp/LinkedIn, PDFs, resumes, images): list files with \`node openbua.mjs files downloads\`, \`node openbua.mjs files desktop\`, or \`node openbua.mjs files workspace\`, then attach directly to any web form via \`node openbua.mjs upload "FULL_FILE_PATH" [CSS_SELECTOR]\` (auto-translates Windows paths to WSL /mnt/c/...).`,
+    `For native desktop apps or visual file pickers, use CUA directly: \`agui open ${session} --app files\` (Windows Downloads/Desktop/Documents are bookmarked as Windows-Downloads, Windows-Desktop, Windows-Documents), \`agui open ${session} --app APP\`, \`agui state ${session}\`, \`agui click ${session} --el TOKEN\`, \`agui type ${session} TEXT\`, and \`agui shot ${session} -o ./screen.png\`. Use fresh tokens from --- screen ui ---.`,
+    `If OpenBUA is unavailable on the mini-desktop, fall back to \`agui browser-state ${session} --query LABEL\` and \`agui browser-click ${session} REF\`.`,
     "## Email Marketing, Multi-Gmail & Lead Finder (GTMApp)",
     "All lead discovery, email verification, and multi-Gmail outreach run directly through chat with no separate interface:",
     "- Connected Gmail accounts (supports multiple accounts with automatic rotation and Spam Guard): `node openbua.mjs mail accounts`, `node openbua.mjs mail add-gmail EMAIL APP_PASSWORD [DISPLAY_NAME] [DAILY_LIMIT]`, `node openbua.mjs mail remove-gmail EMAIL`, `node openbua.mjs mail history [LIMIT]`. If no Gmail is connected yet, ask the user for their Gmail and 16-character Google App Password (myaccount.google.com/apppasswords).",
@@ -370,11 +357,22 @@ export const makeBuabotStore = Effect.fn("BuabotStore.make")(function* (
       const parsed = (yield* parseJsonOrNull(raw)) as Partial<PersistedBotsFile> | null;
       if (parsed && Array.isArray(parsed.bots)) {
         const hydrated: BotRecord[] = [];
-        for (const entry of parsed.bots) {
+        let migrated = false;
+        for (const rawEntry of parsed.bots) {
+          const nextOs = normalizeOsPlatform(rawEntry.desktop?.osPlatform);
+          const entry: BotRecord =
+            rawEntry.desktop?.osPlatform !== nextOs || rawEntry.desktop?.lite === true
+              ? ((migrated = true),
+                {
+                  ...rawEntry,
+                  desktop: { ...rawEntry.desktop, osPlatform: nextOs, lite: false },
+                })
+              : rawEntry;
           const workspacePath = yield* ensureBotWorkspace(entry);
           hydrated.push({ ...entry, workspacePath });
         }
         cache = hydrated;
+        if (migrated) yield* save();
         return cache;
       }
     }
@@ -416,7 +414,7 @@ export const makeBuabotStore = Effect.fn("BuabotStore.make")(function* (
         },
         desktop: {
           sessionName: input.desktop?.sessionName?.trim() || slugifyBotSession(name, id),
-          osPlatform: input.desktop?.osPlatform ?? "linux",
+          osPlatform: normalizeOsPlatform(input.desktop?.osPlatform),
           ...(input.desktop?.sshHost?.trim() ? { sshHost: input.desktop.sshHost.trim() } : {}),
           ...(typeof input.desktop?.sshPort === "number" ? { sshPort: input.desktop.sshPort } : {}),
           ...(input.desktop?.sshUser?.trim() ? { sshUser: input.desktop.sshUser.trim() } : {}),
@@ -458,7 +456,16 @@ export const makeBuabotStore = Effect.fn("BuabotStore.make")(function* (
           patch.instructions !== undefined ? patch.instructions.trim() : current.instructions,
         status: patch.status ?? current.status,
         avatar: patch.avatar ? { ...current.avatar, ...patch.avatar } : current.avatar,
-        desktop: patch.desktop ? { ...current.desktop, ...patch.desktop } : current.desktop,
+        desktop: patch.desktop
+          ? {
+              ...current.desktop,
+              ...patch.desktop,
+              osPlatform: normalizeOsPlatform(
+                patch.desktop.osPlatform ?? current.desktop.osPlatform,
+              ),
+              lite: false,
+            }
+          : current.desktop,
         linkedProjectId:
           patch.linkedProjectId !== undefined ? patch.linkedProjectId : current.linkedProjectId,
         linkedThreadId:
