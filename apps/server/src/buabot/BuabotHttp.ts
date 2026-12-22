@@ -5,6 +5,7 @@ import { makeConnections } from "./BrowserConnections.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -19,12 +20,14 @@ import {
 import * as ServerConfig from "../config.ts";
 import { requestUrl } from "../requestUrl.ts";
 import { makeAguiBridge, type AguiBridgeHandle } from "./AguiBridge.ts";
+import { browserFiles } from "./browserFiles.ts";
 import {
   makeBuabotStore,
   type BotAvatarConfig,
   type BotDesktopConfig,
   type BotRecord,
 } from "./BuabotStore.ts";
+import { createGtmBridge } from "./gtmBridge.ts";
 import { parseJsonOrNull } from "./jsonCodec.ts";
 
 export const BUABOT_ROUTE_PREFIX = "/api/buabot";
@@ -294,6 +297,10 @@ export const layer = Layer.unwrap(
       Effect.orElseSucceed(() => "http://127.0.0.1:7800"),
     );
     const store = yield* makeBuabotStore(config.stateDir, config.port);
+    const clock = yield* Clock.Clock;
+    const gtm = createGtmBridge(config.stateDir, () =>
+      DateTime.formatIso(DateTime.makeUnsafe(clock.currentTimeMillisUnsafe())),
+    );
     const auth = yield* EnvironmentAuth;
     const connections = yield* makeConnections();
     const windows = yield* makeWindowsSpaces(config.stateDir);
@@ -712,6 +719,118 @@ export const layer = Layer.unwrap(
           return jsonResponse({
             value: { frame: "data:image/jpeg;base64," + Buffer.from(bytes).toString("base64") },
           });
+        }
+        if (name === "files") {
+          const folder =
+            params && typeof params === "object" && "folder" in params
+              ? String(params.folder ?? "downloads")
+              : "downloads";
+          const kind =
+            params && typeof params === "object" && "kind" in params
+              ? String(params.kind ?? "all")
+              : "all";
+          const reply = yield* Effect.promise(async () => {
+            try {
+              return { value: await browserFiles(bot.workspacePath, folder, kind) };
+            } catch (err) {
+              return { error: err instanceof Error ? err.message : String(err) };
+            }
+          });
+          return jsonResponse(reply);
+        }
+        if (name === "upload") {
+          const filePath =
+            params && typeof params === "object" && "path" in params
+              ? String(params.path ?? "")
+              : "";
+          const selector =
+            params && typeof params === "object" && "selector" in params && params.selector
+              ? String(params.selector)
+              : undefined;
+          if (!filePath.trim()) {
+            return jsonResponse({ error: "Provide a file path to upload." }, 400);
+          }
+          const uploaded = yield* agui.browserUpload(
+            bot.desktop.sessionName,
+            filePath,
+            selector,
+            bot.id,
+          );
+          return jsonResponse(
+            uploaded.ok ? { value: uploaded.data ?? { ok: true } } : { error: uploaded.error },
+          );
+        }
+        if (name === "gtm") {
+          const args =
+            params && typeof params === "object" ? (params as Record<string, unknown>) : {};
+          const op = String(args.op ?? "");
+          const reply = yield* Effect.promise(async () => {
+            try {
+              if (op === "accounts") return { value: { accounts: gtm.listPublicMailboxes() } };
+              if (op === "add_gmail") {
+                return {
+                  value: gtm.addGmailMailbox({
+                    email: String(args.email ?? ""),
+                    appPassword: String(args.appPassword ?? ""),
+                    ...(args.displayName !== undefined
+                      ? { displayName: String(args.displayName) }
+                      : {}),
+                    ...(typeof args.dailyLimit === "number" ? { dailyLimit: args.dailyLimit } : {}),
+                  }),
+                };
+              }
+              if (op === "remove_gmail") {
+                return { value: gtm.removeMailbox(String(args.email ?? "")) };
+              }
+              if (op === "history") {
+                return { value: { history: gtm.listHistory(Number(args.limit ?? 20)) } };
+              }
+              if (op === "send_email") {
+                return {
+                  value: await gtm.sendEmail({
+                    toEmail: String(args.toEmail ?? ""),
+                    subject: String(args.subject ?? ""),
+                    body: String(args.body ?? ""),
+                    ...(args.fromEmail ? { fromEmail: String(args.fromEmail) } : {}),
+                    ...(args.inReplyTo ? { inReplyTo: String(args.inReplyTo) } : {}),
+                    ...(args.dryRun === true ? { dryRun: true } : {}),
+                    ...(args.allowRisky === true ? { allowRisky: true } : {}),
+                  }),
+                };
+              }
+              if (op === "find_leads") {
+                return {
+                  value: await gtm.findLeads({
+                    industry: String(args.industry ?? ""),
+                    ...(args.region ? { region: String(args.region) } : {}),
+                    ...(typeof args.limit === "number" ? { limit: args.limit } : {}),
+                    ...(args.verify === false ? { verify: false } : {}),
+                    ...(args.freeMode === true ? { freeMode: true } : {}),
+                  }),
+                };
+              }
+              if (op === "verify_email") {
+                return {
+                  value: await gtm.verifyEmail(String(args.email ?? ""), args.skipSmtp === true),
+                };
+              }
+              if (op === "discover_emails") {
+                return {
+                  value: await gtm.discoverEmails(
+                    String(args.domain ?? ""),
+                    String(args.personName ?? ""),
+                  ),
+                };
+              }
+              if (op === "audit_domain") {
+                return { value: await gtm.auditDomain(String(args.domain ?? "")) };
+              }
+              return { error: `Unknown GTM operation: ${op}` };
+            } catch (err) {
+              return { error: err instanceof Error ? err.message : String(err) };
+            }
+          });
+          return jsonResponse(reply);
         }
         if (name === "start" || name === "stop") {
           const current = yield* agui.getGui(bot.desktop.sessionName);
