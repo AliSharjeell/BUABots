@@ -244,15 +244,36 @@ const runBotSlashCommand = Effect.fn("BuabotHttp.runBotSlashCommand")(function* 
 const windowsTool = {
   name: "windows",
   description:
-    "Operate only this bot's Windows host windows. Open default, zen, firefox, chrome, msedge or files. Snapshot via shot before click or scroll. Use fractional x,y in [0,1) and signed wheel delta. The real pointer moves.",
+    "Control only this bot's private browser. Open a web tab, list or switch tabs. Use fractional preview coordinates and signed wheel ticks. files lists recent local items. upload needs an authorized folder, exact name and destination origin.",
   inputSchema: {
     type: "object",
     required: ["op"],
     properties: {
       op: {
         type: "string",
-        enum: ["open", "switch", "list", "shot", "click", "scroll", "key", "type"],
+        enum: [
+          "open",
+          "switch",
+          "list",
+          "shot",
+          "click",
+          "scroll",
+          "key",
+          "type",
+          "files",
+          "upload",
+          "close",
+          "navigate",
+          "back",
+          "forward",
+          "reload",
+        ],
       },
+      folder: { type: "string", enum: ["downloads", "desktop", "workspace"] },
+      kind: { type: "string" },
+      name: { type: "string" },
+      origin: { type: "string" },
+      selector: { type: "string" },
       app: { type: "string" },
       url: { type: "string" },
       id: { type: "integer" },
@@ -275,8 +296,8 @@ export const layer = Layer.unwrap(
     const store = yield* makeBuabotStore(config.stateDir, config.port);
     const auth = yield* EnvironmentAuth;
     const connections = yield* makeConnections();
-    const windows = yield* makeWindowsSpaces();
-    yield* Effect.addFinalizer(() => Effect.sync(windows.close));
+    const windows = yield* makeWindowsSpaces(config.stateDir);
+    yield* Effect.addFinalizer(() => Effect.promise(windows.close));
     const agui = yield* makeAguiBridge(aguiUrl);
     const httpClient = yield* HttpClient.HttpClient;
 
@@ -548,6 +569,30 @@ export const layer = Layer.unwrap(
       const native = bot.desktop.osPlatform === "windows-native";
       const host = (command: unknown) => Effect.promise(() => windows.run(bot, command));
       if (native && rest.startsWith("/desktop/") && method === "POST") {
+        if (rest === "/desktop/input") {
+          const body = yield* readJsonBody(request);
+          if (
+            typeof body.op !== "string" ||
+            ![
+              "open",
+              "navigate",
+              "switch",
+              "click",
+              "scroll",
+              "type",
+              "key",
+              "back",
+              "forward",
+              "reload",
+              "close",
+              "files",
+              "upload",
+            ].includes(body.op)
+          )
+            return jsonResponse({ error: "Unknown browser input" }, 400);
+          const result = yield* Effect.promise(() => windows.run(bot, body, true));
+          return jsonResponse(result, result.error ? 409 : 200);
+        }
         const op =
           rest === "/desktop/start"
             ? "start"
@@ -561,7 +606,10 @@ export const layer = Layer.unwrap(
                     ? "shot"
                     : null;
         if (!op) return jsonResponse({ error: "Use the Windows workspace commands." }, 400);
-        const reply = yield* host({ op });
+        const reply =
+          op === "shot"
+            ? yield* Effect.promise(() => windows.run(bot, { op }, true))
+            : yield* host({ op });
         if (reply.error) return jsonResponse(reply, 409);
         return jsonResponse(op === "shot" ? reply : { ok: true, desktop: windows.current(bot) });
       }
@@ -599,36 +647,35 @@ export const layer = Layer.unwrap(
               typeof params !== "object" ||
               !("op" in params) ||
               typeof params.op !== "string" ||
-              !["shot", "list", "open", "switch", "click", "scroll", "type", "key"].includes(
-                params.op,
-              )
+              ![
+                "shot",
+                "list",
+                "open",
+                "switch",
+                "click",
+                "scroll",
+                "type",
+                "key",
+                "files",
+                "upload",
+                "close",
+                "navigate",
+                "back",
+                "forward",
+                "reload",
+              ].includes(params.op)
             )
               return jsonResponse({ error: "Unknown Windows action" }, 400);
             return jsonResponse(yield* host(params));
           }
-          if (!connections.status(botId).personal) {
-            if (name === "catalog") return jsonResponse({ value: [windowsTool] });
-            if (name === "snapshot")
-              return jsonResponse(
-                yield* host({
-                  op: "shot",
-                  height:
-                    params &&
-                    typeof params === "object" &&
-                    "height" in params &&
-                    params.height === 720
-                      ? 720
-                      : 480,
-                }),
-              );
+          if (name === "snapshot")
             return jsonResponse(
-              {
-                error:
-                  "Use node openbua.mjs win shot for Windows or pair OpenBUA in Chrome for DOM tools.",
-              },
-              409,
+              yield* host({
+                op: "shot",
+                height:
+                  params && typeof params === "object" && "height" in params ? params.height : 480,
+              }),
             );
-          }
         }
         if (name === "snapshot") {
           const height =
@@ -690,7 +737,7 @@ export const layer = Layer.unwrap(
             : name === "catalog"
               ? { op: "catalog" }
               : { op: "tool", args: { name, params, observe: observe === true } };
-        const reply = yield* connections.call(bot, agui, call);
+        const reply = native ? yield* host(call) : yield* connections.call(bot, agui, call);
         if (native && name === "catalog" && Array.isArray(reply.value))
           return jsonResponse({ value: [windowsTool, ...reply.value] });
         // Direct scripts sometimes expect an MCP envelope. Keep the legacy value for installed helpers.
@@ -703,6 +750,8 @@ export const layer = Layer.unwrap(
       if (rest === "/connections" && method === "POST") {
         const body = yield* readJsonBody(request);
         const action = body.action;
+        if (native && (action === "pair" || action === "preview"))
+          return jsonResponse({ error: "The bot uses its own browser." }, 409);
         if (action === "pair") return jsonResponse({ code: yield* connections.pair(botId) });
         if (action === "disconnect") yield* connections.disconnect(botId);
         if (action === "whatsapp") {
@@ -719,26 +768,28 @@ export const layer = Layer.unwrap(
           const name = String(body.name);
           if (!["read", "start", "mark", "frame", "stop", "cancel", "delete"].includes(name))
             return jsonResponse({ error: "Invalid action" }, 400);
+          const args = {
+            name,
+            params: {
+              goal: body.goal,
+              reason: body.reason,
+              excerpts: body.excerpts === true,
+              includeFrames: name === "read" || name === "stop" || name === "cancel",
+            },
+          };
           return jsonResponse(
-            yield* connections.call(bot, agui, {
-              op: "workflow",
-              args: {
-                name,
-                params: {
-                  goal: body.goal,
-                  reason: body.reason,
-                  excerpts: body.excerpts === true,
-                  includeFrames: name === "read" || name === "stop" || name === "cancel",
-                },
-              },
-            }),
+            native
+              ? yield* host({ op: "workflow", args })
+              : yield* connections.call(bot, agui, { op: "workflow", args }),
           );
         }
         if (action === "run") {
-          const result = yield* connections.call(bot, agui, {
-            op: "workflow",
-            args: { name: "read" },
-          });
+          const result = native
+            ? yield* host({ op: "workflow", args: { name: "read" } })
+            : yield* connections.call(bot, agui, {
+                op: "workflow",
+                args: { name: "read" },
+              });
           const value = result.value as { example?: string } | undefined;
           if (!value?.example) return jsonResponse({ error: "Save a workflow first." }, 400);
           const answer = yield* connections
@@ -746,7 +797,10 @@ export const layer = Layer.unwrap(
             .pipe(Effect.orElseSucceed(() => "Could not start this bot. Check its chat."));
           return jsonResponse({ answer });
         }
-        return jsonResponse(connections.status(botId));
+        return jsonResponse({
+          ...connections.status(botId),
+          ...(native ? { personal: false } : {}),
+        });
       }
 
       if (rest === "" && method === "GET") {
