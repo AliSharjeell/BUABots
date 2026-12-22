@@ -35,5 +35,14 @@ describe("passwordVault", () => {
     expect(res.imported).toBe(3);
     expect(res.total).toBe(2);
     expect(res.domains).toEqual(["linkedin.com", "x.com"]);
+
+    const firefoxCsv = [
+      '"url","username","password","httpRealm","formActionOrigin","guid","timeCreated","timeLastUsed","timePasswordChanged"',
+      '"https://github.com","devuser","ghpass123","","https://github.com","{1}",1,1,1',
+      '"chrome://FirefoxAccounts","acct","internal","","","{2}",1,1,1',
+    ].join("\n");
+    const ffRes = vault.importCsv(firefoxCsv);
+    expect(ffRes.imported).toBe(1);
+    expect(ffRes.domains).toContain("github.com");
   });
 });
