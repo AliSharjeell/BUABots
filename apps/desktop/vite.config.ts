@@ -74,7 +74,8 @@ export default defineConfig({
       dev: {
         command:
           "node scripts/build-browser-secret.mjs && node scripts/build-apple-speech.mjs && node scripts/build-preview-annotation-css.mjs && cross-env T3CODE_DESKTOP_DEV=1 vp pack --watch",
-        dependsOn: ["t3#build"],
+        // Electron loads Vite in dev. Only packaged launches need the static web client.
+        dependsOn: ["t3#build:bundle"],
         cache: false,
       },
       "dev:bundle": {
