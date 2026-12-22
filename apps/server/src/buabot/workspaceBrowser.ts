@@ -115,9 +115,24 @@ if(action==="memory"){
    console.log(JSON.stringify({id,jsonrpc:"2.0",result}));
   }catch(e){console.log(JSON.stringify({id,jsonrpc:"2.0",error:{code:-32000,message:e.message}}))}
  }
+ }else if(action==="pack"){
+ const {execFileSync}=await import("node:child_process");
+ const {resolve,dirname}=await import("node:path");
+ const {fileURLToPath}=await import("node:url");
+ const {readdirSync}=await import("node:fs");
+ if(!params)throw Error("Use pack DIST_FOLDER");
+ const dist=resolve(params);
+ const manifest=JSON.parse(readFileSync(join(dist,"manifest.json"),"utf8"));
+ if(!manifest.manifest_version||!/^\\d+(?:\\.\\d+){0,3}$/.test(manifest.version))throw Error("Invalid extension manifest");
+ for(const file of readdirSync(dist,{recursive:true,withFileTypes:true})){
+  if(file.isSymbolicLink()||/^\\.env|\\.pem$|^desktop\\.json$|^\\.git$/i.test(file.name))throw Error("Remove links, local credentials and repository metadata before packing");
+ }
+ const out=join(dirname(fileURLToPath(import.meta.url)),"extension-"+manifest.version+"-"+Date.now()+".zip");
+ execFileSync("powershell.exe",["-NoProfile","-NonInteractive","-Command","$ErrorActionPreference='Stop';Add-Type -AssemblyName System.IO.Compression.FileSystem;[IO.Compression.ZipFile]::CreateFromDirectory($env:BUA_DIST,$env:BUA_ZIP)"],{windowsHide:true,env:{...process.env,BUA_DIST:dist,BUA_ZIP:out}});
+ console.log(out);
 }else if(action==="win"){
  const [x,y,delta]=words;
- const input=params==="open"?{app:x,url:y}:params==="switch"?{id:Number(x)}:params==="key"?{key:x}:params==="type"?{text:x==="-"?readFileSync(0,"utf8"):words.join(" ")}:params==="shot"?{height:x==="720"?720:480}:{x:Number(x),y:Number(y),delta:Number(delta)};
+ const input=params==="files"?{folder:x,kind:y}:params==="upload"?{folder:x,name:y,origin:delta,selector:words[3]}:params==="navigate"?{url:x}:params==="open"?{app:x,url:y}:params==="switch"?{id:Number(x)}:params==="key"?{key:x}:params==="type"?{text:x==="-"?readFileSync(0,"utf8"):words.join(" ")}:params==="shot"?{height:x==="720"?720:480}:{x:Number(x),y:Number(y),delta:Number(delta)};
  const result=await call("windows",{...input,op:params||"list"});
  if(params==="shot"){
   const path=join(mkdtempSync(join(tmpdir(),"buabot-win-")),"screen.jpg");

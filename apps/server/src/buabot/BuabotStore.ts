@@ -228,7 +228,7 @@ function buildBotAgentsMarkdown(bot: BotRecord): string {
       : osPlatform === "macos-native"
         ? "Native macOS"
         : osPlatform === "windows-native"
-          ? "Windows host"
+          ? "private Chromium browser"
           : osPlatform === "windows-wacos"
             ? "Windows + WacOS"
             : "Linux mini-desktop";
@@ -283,10 +283,11 @@ function buildBotAgentsMarkdown(bot: BotRecord): string {
     "Start your desktop with node openbua.mjs start. Stop only on request with node openbua.mjs stop. If personal Chrome disconnects, ask to reconnect and stay on that browser.",
     ...(osPlatform === "windows-native"
       ? [
-          "## Windows host",
-          "Use node openbua.mjs start for a new default browser window. This is a shared host, never an isolated VM. Use only tracked windows. Native actions move the real pointer and require focus. Stop during user control.",
-          "node openbua.mjs win open files opens Explorer. Other apps: default, zen, chrome, firefox, msedge. Use win list and win switch ID. Use win shot 480 for the selected window, win click X Y or win scroll X Y DELTA with fractions 0 to <1 of that image and signed wheel ticks. Use win type TEXT and win key enter/tab/escape/backspace/up/down/left/right. Verify with win shot. Stop detaches and leaves apps open.",
-          "OpenBUA DOM commands operate only in the separately paired Chrome window, never Zen. Use win commands for native apps. Do not run WSL agui commands.",
+          "## Private browser and local files",
+          "Use node openbua.mjs start then open URL. Browser actions and screenshots use this bot's headless Chromium. Never launch a visible browser, Explorer, a desktop GUI, or paired personal Chrome. If login is needed, ask the user to Take Control inside BUABot and then Hand Back.",
+          "Use node openbua.mjs win list, win switch ID, win shot 480, win click X Y and win scroll X Y DELTA. X and Y are fractions from 0 to below 1. OpenBUA DOM commands and run batches are preferred.",
+          "For requested local files use node openbua.mjs win files downloads pdf or win files desktop image. Results are sorted by last modification. Read the returned path with local file tools or pdftotext. For an extension release, build it, then run node openbua.mjs pack DIST_FOLDER to put a ZIP in workspace. Check the manifest and archive before uploading.",
+          "Only attach user-authorized files to the verified destination. Use node openbua.mjs win upload FOLDER FILENAME HTTPS_ORIGIN [CSS_SELECTOR] with folder downloads, desktop or workspace. Quote filenames. An attachment may upload immediately. Check the result before submitting. Never infer release or publication approval from a request to prepare files.",
         ]
       : [
           "## Realtime Visual Computer-Use Loop",
