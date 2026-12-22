@@ -107,7 +107,6 @@ export class MiniDesktopCursorController {
   private x = 220;
   private y = 160;
   private badgeTimer: number | null = null;
-  private moveRafId: number | null = null;
   private moveToken = 0;
 
   private root: HTMLDivElement | null = null;
@@ -255,7 +254,7 @@ export class MiniDesktopCursorController {
 
   public destroy(): void {
     if (this.badgeTimer !== null) window.clearTimeout(this.badgeTimer);
-    if (this.moveRafId !== null) window.cancelAnimationFrame(this.moveRafId);
+    this.moveToken++;
     this.root?.remove();
     this.root = null;
     this.fxLayer = null;
@@ -311,10 +310,6 @@ export class MiniDesktopCursorController {
     const dy = target.y - startY;
     const dist = Math.hypot(dx, dy);
 
-    if (this.moveRafId !== null) {
-      window.cancelAnimationFrame(this.moveRafId);
-      this.moveRafId = null;
-    }
     const token = ++this.moveToken;
 
     if (dist < 4 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -360,9 +355,8 @@ export class MiniDesktopCursorController {
         }
 
         if (rawT < 1) {
-          this.moveRafId = window.requestAnimationFrame(step);
+          window.requestAnimationFrame(step);
         } else {
-          this.moveRafId = null;
           this.x = target.x;
           this.y = target.y;
           this.pointerWrap.style.transform = `translate3d(${target.x}px, ${target.y}px, 0)`;
@@ -370,7 +364,7 @@ export class MiniDesktopCursorController {
           resolve();
         }
       };
-      this.moveRafId = window.requestAnimationFrame(step);
+      window.requestAnimationFrame(step);
     });
   }
 
