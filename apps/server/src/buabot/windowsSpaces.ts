@@ -4,10 +4,16 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import type { Page } from "playwright-core";
+import type { BrowserContext, Page } from "playwright-core";
 import { browserFiles, resolveAttachment } from "./browserFiles.ts";
 import type { BotRecord } from "./BuabotStore.ts";
+import {
+  mergeIntoSharedCookiesVault,
+  readSharedCookies,
+  type SharedBrowserCookie,
+} from "./sharedBrowserCookies.ts";
 
 const load = NodeModule.createRequire(import.meta.url);
 type Command = Record<string, unknown>;
@@ -31,7 +37,29 @@ function executable(defaultPath: string) {
   }
   throw Error("Install Playwright Chromium for the BUABot server.");
 }
-async function launch(bot: BotRecord, root: string) {
+async function injectCookiesSafely(
+  context: BrowserContext,
+  cookies: readonly SharedBrowserCookie[],
+) {
+  if (cookies.length === 0) return;
+  try {
+    await context.addCookies([...cookies]);
+  } catch {
+    for (const cookie of cookies) {
+      try {
+        await context.addCookies([cookie]);
+      } catch {
+        // Ignore a single malformed cookie so valid auth cookies still transfer.
+      }
+    }
+  }
+}
+
+async function launch(
+  bot: BotRecord,
+  root: string,
+  initialCookies: readonly SharedBrowserCookie[],
+) {
   const { chromium } = load("playwright-core") as typeof import("playwright-core");
   const extension = NodePath.join(NodeOS.homedir(), ".agent-gui-terminal", "openbua", "dist");
   if (!NodeFS.existsSync(NodePath.join(extension, "bot.html")))
@@ -61,6 +89,7 @@ async function launch(bot: BotRecord, root: string) {
     },
   );
   try {
+    await injectCookiesSafely(context, initialCookies);
     const first = context.pages()[0] ?? (await context.newPage());
     const sw =
       context.serviceWorkers().find((sw) => sw.url().startsWith("chrome-extension://")) ??
@@ -262,8 +291,35 @@ async function launch(bot: BotRecord, root: string) {
 
 export const makeWindowsSpaces = Effect.fn("WindowsSpaces.make")(function* (root: string) {
   const platform = yield* HostProcess.Platform;
+  const clock = yield* Clock.Clock;
   const spaces = new Map<string, Awaited<ReturnType<typeof launch>>>();
   const starting = new Set<string>();
+  const cookieVaultPath = NodePath.join(root, "bot-browsers", "_shared-cookies.json");
+  const nowSeconds = () => clock.currentTimeMillisUnsafe() / 1000;
+
+  const syncCookiesFrom = async (sourceBotId: string, sourceContext: BrowserContext) => {
+    const now = nowSeconds();
+    const live = await sourceContext.cookies().catch(() => []);
+    if (live.length === 0) return readSharedCookies(cookieVaultPath, now);
+    const merged = mergeIntoSharedCookiesVault(cookieVaultPath, live, now);
+    for (const [otherId, other] of spaces.entries()) {
+      if (otherId === sourceBotId || other.busy) continue;
+      await injectCookiesSafely(other.context, merged);
+    }
+    return merged;
+  };
+
+  const harvestAllRunningCookies = async () => {
+    const now = nowSeconds();
+    const collected: unknown[] = [];
+    for (const other of spaces.values()) {
+      const live = await other.context.cookies().catch(() => []);
+      collected.push(...live);
+    }
+    if (collected.length === 0) return readSharedCookies(cookieVaultPath, now);
+    return mergeIntoSharedCookiesVault(cookieVaultPath, collected, now);
+  };
+
   const current = (bot: BotRecord) => {
     const space = spaces.get(bot.id);
     return space
@@ -287,7 +343,8 @@ export const makeWindowsSpaces = Effect.fn("WindowsSpaces.make")(function* (root
         if (!space) {
           starting.add(bot.id);
           try {
-            const opened = await launch(bot, root);
+            const sharedCookies = await harvestAllRunningCookies();
+            const opened = await launch(bot, root, sharedCookies);
             spaces.set(bot.id, opened);
             opened.context.once("close", () => {
               if (spaces.get(bot.id) === opened) spaces.delete(bot.id);
@@ -299,14 +356,24 @@ export const makeWindowsSpaces = Effect.fn("WindowsSpaces.make")(function* (root
         return { value: "Started" };
       }
       if (cmd.op === "stop") {
-        if (space) await space.context.close();
+        if (space) {
+          await syncCookiesFrom(bot.id, space.context);
+          await space.context.close();
+        }
         return { value: "Stopped" };
       }
       if (!space) return failed("Start the bot browser first.");
       if (cmd.op === "pause" || cmd.op === "resume") {
         if (space.busy) return failed("Wait for the current action to finish.");
         space.paused = cmd.op === "pause";
+        if (cmd.op === "resume") {
+          await syncCookiesFrom(bot.id, space.context);
+        }
         return { value: {} };
+      }
+      if (cmd.op === "sync_sessions") {
+        const merged = await syncCookiesFrom(bot.id, space.context);
+        return { value: { syncedCookies: merged.length } };
       }
       if (human && cmd.op === "shot") return await space.execute(cmd);
       if (space.paused !== human)
@@ -326,6 +393,7 @@ export const makeWindowsSpaces = Effect.fn("WindowsSpaces.make")(function* (root
     current,
     run,
     close: async () => {
+      await harvestAllRunningCookies().catch(() => {});
       await Promise.allSettled([...spaces.values()].map((s) => s.context.close()));
     },
   };
