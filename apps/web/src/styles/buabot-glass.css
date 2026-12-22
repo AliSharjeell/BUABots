@@ -18,22 +18,67 @@ html.electron-windows #root {
   padding-right: 0 !important;
 }
 
-/* Sync Glisse dark tokens with T3 Code's .dark class on <html>. */
+/* Sync Glisse dark tokens with T3 Code's .dark class on <html> — translucent Apple Liquid Glass. */
 html.dark {
   --lg-foreground: rgb(245 245 245);
   --lg-muted: rgb(202 202 204 / 0.68);
-  --lg-sidebar-glass: rgb(30 30 32 / 0.56);
-  --lg-glass: rgb(62 62 64 / 0.48);
-  --lg-glass-active: rgb(88 88 90 / 0.54);
-  --lg-edge: rgb(255 255 255 / 0.14);
-  --lg-hover: rgb(255 255 255 / 0.08);
-  --lg-selection: rgb(255 255 255 / 0.13);
+  --lg-sidebar-glass: rgb(24 24 28 / 0.34);
+  --lg-glass: rgb(255 255 255 / 0.085);
+  --lg-glass-active: rgb(255 255 255 / 0.16);
+  --lg-field-glass: rgb(255 255 255 / 0.075);
+  --lg-field-glass-active: rgb(255 255 255 / 0.15);
+  --lg-field-shine: 0.22;
+  --lg-edge: rgb(255 255 255 / 0.16);
+  --lg-hover: rgb(255 255 255 / 0.1);
+  --lg-selection: rgb(255 255 255 / 0.14);
+  --lg-segment-thumb: rgb(255 255 255 / 0.18);
+  --lg-surface: rgb(24 24 28 / 0.62);
 }
 
 html:not(.dark) {
-  --lg-sidebar-glass: rgb(186 186 190 / 0.58);
-  --lg-glass: rgb(232 232 234 / 0.56);
-  --lg-edge: rgb(255 255 255 / 0.48);
+  --lg-sidebar-glass: rgb(210 210 216 / 0.36);
+  --lg-glass: rgb(255 255 255 / 0.34);
+  --lg-glass-active: rgb(255 255 255 / 0.54);
+  --lg-field-glass: rgb(255 255 255 / 0.32);
+  --lg-field-glass-active: rgb(255 255 255 / 0.52);
+  --lg-edge: rgb(255 255 255 / 0.45);
+  --lg-surface: rgb(250 250 252 / 0.68);
+}
+
+/* Compact, proportional Glisse control sizing for desktop headers and toolbars */
+:is(.lg-button, .lg-input, .lg-select, .lg-stepper, .lg-segmented, .lg-dialog)[data-size="sm"] {
+  --lg-control-size: 25px;
+  --lg-control-pad: 9px;
+  --lg-control-font: 11.5px;
+}
+
+:is(.lg-button, .lg-input, .lg-select, .lg-stepper, .lg-segmented, .lg-dialog)[data-size="md"] {
+  --lg-control-size: 30px;
+  --lg-control-pad: 12px;
+  --lg-control-font: 12.5px;
+}
+
+.lg-button {
+  gap: 5px;
+  font-weight: 500;
+}
+
+.lg-button[data-icon] {
+  padding-left: calc(var(--lg-control-pad, 12px) - 2px);
+}
+
+.lg-button[data-size="sm"] > svg {
+  width: 13px;
+  height: 13px;
+}
+
+.lg-button[data-size="md"] > svg {
+  width: 15px;
+  height: 15px;
+}
+
+.lg-segmented[data-size="sm"] {
+  --lg-tab-height: 25px;
 }
 
 /* Frosted greyish Glisse glass material on the BUABot sidebar */
