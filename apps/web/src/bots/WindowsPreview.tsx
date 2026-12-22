@@ -170,9 +170,7 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
           </p>
           {files.map((f) => (
             <div key={f.name} className="flex items-center gap-2 border-t border-border py-1">
-              <span className="flex-1 truncate">
-                {f.name}
-              </span>
+              <span className="flex-1 truncate">{f.name}</span>
               <span>{new Date(f.modified).toLocaleString()}</span>
               <button
                 className={button}
@@ -189,7 +187,13 @@ export function WindowsPreview({ id, control }: { id: string; control: boolean }
         </div>
       )}
       <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
-        {frame?.url==="about:blank"?<span className="text-muted-foreground text-xs">{control?gt`Enter a web address above to start.`:gt`Ask your bot to open a site or choose Take Control to browse.`}</span>:frame ? (
+        {frame?.url === "about:blank" ? (
+          <span className="text-muted-foreground text-xs">
+            {control
+              ? gt`Enter a web address above to start.`
+              : gt`Ask your bot to open a site or choose Take Control to browse.`}
+          </span>
+        ) : frame ? (
           <button
             type="button"
             disabled={!control}

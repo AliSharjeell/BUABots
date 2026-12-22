@@ -22,7 +22,7 @@ function urlFor(value: unknown) {
 function executable(defaultPath: string) {
   if (NodeFS.existsSync(defaultPath)) return defaultPath;
   const root = NodePath.dirname(NodePath.dirname(NodePath.dirname(defaultPath)));
-  if(!NodeFS.existsSync(root))throw Error("Install Playwright Chromium for the BUABot server.");
+  if (!NodeFS.existsSync(root)) throw Error("Install Playwright Chromium for the BUABot server.");
   for (const dir of NodeFS.readdirSync(root)
     .filter((name) => /^chromium-\d+$/.test(name))
     .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))) {
@@ -63,8 +63,11 @@ async function launch(bot: BotRecord, root: string) {
   try {
     const first = context.pages()[0] ?? (await context.newPage());
     const sw =
-      context.serviceWorkers().find(sw=>sw.url().startsWith("chrome-extension://")) ??
-      (await context.waitForEvent("serviceworker", { timeout: 8000,predicate:sw=>sw.url().startsWith("chrome-extension://") }));
+      context.serviceWorkers().find((sw) => sw.url().startsWith("chrome-extension://")) ??
+      (await context.waitForEvent("serviceworker", {
+        timeout: 8000,
+        predicate: (sw) => sw.url().startsWith("chrome-extension://"),
+      }));
     const bridgeUrl = new URL("bot.html#embedded", sw.url()).href;
     const bridge = await context.newPage();
     await bridge.goto(bridgeUrl);
@@ -231,7 +234,7 @@ async function launch(bot: BotRecord, root: string) {
 }
 
 export const makeWindowsSpaces = Effect.fn("WindowsSpaces.make")(function* (root: string) {
-  const platform=yield* HostProcess.Platform;
+  const platform = yield* HostProcess.Platform;
   const spaces = new Map<string, Awaited<ReturnType<typeof launch>>>();
   const starting = new Set<string>();
   const current = (bot: BotRecord) => {
@@ -252,7 +255,8 @@ export const makeWindowsSpaces = Effect.fn("WindowsSpaces.make")(function* (root
       const space = spaces.get(bot.id);
       if (starting.has(bot.id)) return failed("Browser is starting.");
       if (cmd.op === "start") {
-        if(platform!=="win32")return failed("The private Windows browser requires a Windows host.");
+        if (platform !== "win32")
+          return failed("The private Windows browser requires a Windows host.");
         if (!space) {
           starting.add(bot.id);
           try {
