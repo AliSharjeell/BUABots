@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vite-plus/test";
 import { render } from "../../test/render";
+import { WindowsPreview } from "./WindowsPreview";
 import { BotComputer } from "./Connections";
 import type { BotRecord } from "./types";
 
@@ -79,4 +80,40 @@ it("pairs a personal window, switches back and records an example for this bot",
   mock.request.mockResolvedValueOnce({ error: "Window disconnected" });
   await click("Run with this bot");
   await expect.element(screen.getByRole("alert")).toHaveTextContent("Window disconnected");
+});
+
+it("attaches a selected desktop file only to the previewed tab and origin", async () => {
+  const actions: unknown[] = [];
+  mock.request.mockImplementation((path: string, init: RequestInit) => {
+    if (path === "/bots/qa/desktop/preview")
+      return {
+        value: {
+          frame: "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+          width: 853,
+          height: 480,
+          tabId: 5,
+          url: "https://form.test/upload",
+          tabs: [{ id: 5 }],
+        },
+      };
+    expect(path).toBe("/bots/qa/desktop/input");
+    const args = JSON.parse(String(init.body));
+    actions.push(args);
+    return {
+      value: args.folder === "desktop" ? [{ name: "Photo.png", size: 1024, modified: 1 }] : [],
+    };
+  });
+  await using screen = await render(<WindowsPreview id="qa" control />);
+  await expect.element(screen.getByRole("button", { name: "Bot browser page" })).toBeVisible();
+  for (const name of ["Files", "Desktop", "Attach"])
+    await screen.getByRole("button", { name, exact: true }).click();
+  await expect
+    .poll(() => actions.at(-1))
+    .toEqual({
+      op: "upload",
+      folder: "desktop",
+      tabId: 5,
+      name: "Photo.png",
+      origin: "https://form.test",
+    });
 });
