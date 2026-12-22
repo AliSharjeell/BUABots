@@ -628,12 +628,42 @@ export const layer = Layer.unwrap(
         const tabRest = leadTabMatch[2] ?? "";
         if (method === "PATCH" && tabRest === "") {
           const body = yield* readJsonBody(request);
-          const renamed = yield* Effect.sync(() => {
+          const patched = yield* Effect.sync(() => {
             try {
-              return {
-                status: 200,
-                body: { tab: leads.renameTab(tabId, String(body.title ?? "")) },
-              };
+              let tab =
+                typeof body.title === "string" && body.title.trim()
+                  ? leads.renameTab(tabId, body.title)
+                  : undefined;
+              if (
+                body.linkedEnvironmentId !== undefined ||
+                body.linkedProjectId !== undefined ||
+                body.linkedThreadId !== undefined
+              ) {
+                tab = leads.linkTabThread(tabId, {
+                  ...(body.linkedEnvironmentId !== undefined
+                    ? {
+                        linkedEnvironmentId:
+                          typeof body.linkedEnvironmentId === "string"
+                            ? body.linkedEnvironmentId
+                            : null,
+                      }
+                    : {}),
+                  ...(body.linkedProjectId !== undefined
+                    ? {
+                        linkedProjectId:
+                          typeof body.linkedProjectId === "string" ? body.linkedProjectId : null,
+                      }
+                    : {}),
+                  ...(body.linkedThreadId !== undefined
+                    ? {
+                        linkedThreadId:
+                          typeof body.linkedThreadId === "string" ? body.linkedThreadId : null,
+                      }
+                    : {}),
+                });
+              }
+              if (!tab) throw new Error("Provide title or thread link fields.");
+              return { status: 200, body: { tab } };
             } catch (err) {
               return {
                 status: 400,
@@ -641,7 +671,7 @@ export const layer = Layer.unwrap(
               };
             }
           });
-          return jsonResponse(renamed.body, renamed.status);
+          return jsonResponse(patched.body, patched.status);
         }
         if (method === "DELETE" && tabRest === "") {
           const remaining = yield* Effect.sync(() => leads.deleteTab(tabId));
