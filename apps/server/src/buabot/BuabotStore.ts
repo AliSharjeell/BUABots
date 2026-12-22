@@ -290,10 +290,18 @@ function buildBotAgentsMarkdown(bot: BotRecord): string {
           "Only attach user-authorized files to the verified destination. Use node openbua.mjs win upload FOLDER FILENAME HTTPS_ORIGIN [CSS_SELECTOR] with folder downloads, desktop or workspace. Quote filenames. An attachment may upload immediately. Check the result before submitting. Never infer release or publication approval from a request to prepare files.",
         ]
       : [
-          "## Realtime Visual Computer-Use Loop",
-          `Set AGUI_AGENT_ID=${bot.id} for every agui command. Use only your own lease. If OpenBUA is unavailable on the mini-desktop, use agui browser-state ${session} --query LABEL and agui browser-click ${session} REF. After a refusal, refresh and verify the exact menu trigger before trying --input-route dom_event once.`,
-          `For desktop apps use agui open ${session} --app APP, agui state ${session}, agui click ${session} --el TOKEN and agui type ${session} TEXT. Use fresh tokens from --- screen ui ---. When uncertain run agui shot ${session} -o ./screen.png and inspect the image.`,
+          "## Realtime Visual Computer-Use Loop & Local Host Files",
+          `You have BOTH fast browser control (OpenBUA) AND full desktop CUA inside WSL Spaces (\`${session}\`). Set AGUI_AGENT_ID=${bot.id} for every agui command. Use only your own lease.`,
+          `For single-instance web apps like web.whatsapp.com, messages.google.com, or web.telegram.org, NEVER open a second tab; reuse the existing tab and avoid blind Start-Sleep loops.`,
+          `For local files on the user's Windows PC (videos to post on X, ZIPs to send on WhatsApp/LinkedIn, PDFs, resumes, images): list files with \`node openbua.mjs files downloads\`, \`node openbua.mjs files desktop\`, or \`node openbua.mjs files workspace\`, then attach directly to any web form via \`node openbua.mjs upload "FULL_FILE_PATH" [CSS_SELECTOR]\` (auto-translates Windows paths to WSL /mnt/c/...).`,
+          `For native desktop apps or visual file pickers, use CUA directly: \`agui open ${session} --app files\` (Windows Downloads/Desktop/Documents are bookmarked as Windows-Downloads, Windows-Desktop, Windows-Documents), \`agui open ${session} --app APP\`, \`agui state ${session}\`, \`agui click ${session} --el TOKEN\`, \`agui type ${session} TEXT\`, and \`agui shot ${session} -o ./screen.png\`. Use fresh tokens from --- screen ui ---.`,
+          `If OpenBUA is unavailable on the mini-desktop, fall back to \`agui browser-state ${session} --query LABEL\` and \`agui browser-click ${session} REF\`.`,
         ]),
+    "## Email Marketing, Multi-Gmail & Lead Finder (GTMApp)",
+    "All lead discovery, email verification, and multi-Gmail outreach run directly through chat with no separate interface:",
+    "- Connected Gmail accounts (supports multiple accounts with automatic rotation and Spam Guard): `node openbua.mjs mail accounts`, `node openbua.mjs mail add-gmail EMAIL APP_PASSWORD [DISPLAY_NAME] [DAILY_LIMIT]`, `node openbua.mjs mail remove-gmail EMAIL`, `node openbua.mjs mail history [LIMIT]`. If no Gmail is connected yet, ask the user for their Gmail and 16-character Google App Password (myaccount.google.com/apppasswords).",
+    '- Send plain-text outreach (auto-rotates healthy Gmail accounts under daily cap + runs Spam Guard): `node openbua.mjs mail send TO_EMAIL "SUBJECT" "BODY" [FROM_EMAIL]` (or pass `-` for BODY via stdin).',
+    '- Find & enrich B2B leads (OpenGTM + Verdict verification): `node openbua.mjs leads find "INDUSTRY" "REGION" [LIMIT]`, verify any email with `node openbua.mjs leads verify EMAIL`, discover company emails with `node openbua.mjs leads discover DOMAIN [PERSON_NAME]`, or check SPF/DKIM/DMARC with `node openbua.mjs leads audit DOMAIN`.',
     "Always target your own session (`" +
       session +
       "`). Respect existing leases. Never touch other bots' sessions.",

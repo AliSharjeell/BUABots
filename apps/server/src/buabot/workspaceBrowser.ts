@@ -189,6 +189,56 @@ if(action==="memory"){
  const tabId=params===undefined?undefined:Number(params);
  if(tabId!==undefined&&(!Number.isSafeInteger(tabId)||tabId<=0))throw Error("Use close or close TAB_ID");
  await perform("close_tab",tabId===undefined?{}:{tabId});
+}else if(action==="files"){
+ const folder=params||"downloads";
+ const kind=words[0]||"all";
+ const result=await call("files",{folder,kind});
+ console.log(JSON.stringify(result,null,2));
+}else if(action==="upload"){
+ if(!params)throw Error("Use upload FILE_PATH [CSS_SELECTOR]");
+ const selector=words[0];
+ const result=await call("upload",{path:params,...(selector?{selector}:{})});
+ console.log(JSON.stringify(result,null,2));
+}else if(action==="leads"){
+ const sub=params||"find";
+ let payload;
+ if(sub==="find"){
+  const industry=words[0]||"";
+  const region=words[1]||"United States";
+  const limit=Number(words[2]||8);
+  payload={op:"find_leads",industry,region,limit};
+ }else if(sub==="verify"){
+  payload={op:"verify_email",email:words[0]||""};
+ }else if(sub==="discover"){
+  payload={op:"discover_emails",domain:words[0]||"",personName:words.slice(1).join(" ")};
+ }else if(sub==="audit"){
+  payload={op:"audit_domain",domain:words[0]||""};
+ }else{
+  throw Error("Use leads find|verify|discover|audit");
+ }
+ const result=await call("gtm",payload);
+ console.log(JSON.stringify(result,null,2));
+}else if(action==="mail"){
+ const sub=params||"accounts";
+ let payload;
+ if(sub==="accounts"||sub==="list"){
+  payload={op:"accounts"};
+ }else if(sub==="add-gmail"){
+  const [email,appPassword,displayName,dailyLimit]=words;
+  payload={op:"add_gmail",email,appPassword,displayName:displayName||"",dailyLimit:dailyLimit?Number(dailyLimit):25};
+ }else if(sub==="remove-gmail"){
+  payload={op:"remove_gmail",email:words[0]||""};
+ }else if(sub==="history"){
+  payload={op:"history",limit:Number(words[0]||20)};
+ }else if(sub==="send"){
+  const [toEmail,subject,rawBody,fromEmail]=words;
+  const body=rawBody==="-"?readFileSync(0,"utf8"):(rawBody||"");
+  payload={op:"send_email",toEmail,subject,body,...(fromEmail?{fromEmail}:{})};
+ }else{
+  throw Error("Use mail accounts|add-gmail|remove-gmail|send|history");
+ }
+ const result=await call("gtm",payload);
+ console.log(JSON.stringify(result,null,2));
 }else{
  const value=await call(action||"catalog",JSON.parse(params||"{}"));
  console.log(JSON.stringify(value));
