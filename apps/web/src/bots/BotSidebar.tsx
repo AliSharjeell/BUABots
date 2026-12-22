@@ -93,7 +93,11 @@ export function BotSidebar() {
     try {
       const text = await file.text();
       const res = await buabotApi.importPasswordsCsv(text);
-      setImportNotice(gt`Imported ${res.imported} passwords (${res.total} saved)`);
+      const syncedLabel =
+        res.syncedProfiles && res.syncedProfiles > 0
+          ? gt`Imported ${res.imported} passwords (${res.syncedProfiles} Chrome profiles synced)`
+          : gt`Imported ${res.imported} passwords (${res.total} saved)`;
+      setImportNotice(syncedLabel);
       window.setTimeout(() => setImportNotice(null), 4500);
     } catch (err) {
       setImportNotice(err instanceof Error ? err.message : gt`Could not import CSV`);

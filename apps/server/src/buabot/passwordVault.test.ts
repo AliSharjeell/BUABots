@@ -19,7 +19,9 @@ describe("passwordVault", () => {
   it("imports Chrome password CSV rows and deduplicates by domain + username", () => {
     const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "buabot-pw-"));
     tempDirs.push(dir);
-    const vault = createPasswordVault(dir, () => "2026-12-22T12:00:00.000Z");
+    const vault = createPasswordVault(dir, () => "2026-12-22T12:00:00.000Z", {
+      syncBrowser: false,
+    });
 
     const csv = [
       "name,url,username,password,note",
