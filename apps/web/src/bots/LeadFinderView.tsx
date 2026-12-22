@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
+import { Button as GlassButton, Glass, SearchField } from "glisse";
 import { T, useGT } from "gt-react";
 import {
   ArrowLeftIcon,
   CheckIcon,
   CopyIcon,
   DownloadIcon,
+  ExternalLinkIcon,
   Loader2Icon,
   MailCheckIcon,
   PhoneIcon,
   PlusIcon,
   RefreshCwIcon,
-  SearchIcon,
   Share2Icon,
   SquareIcon,
   TargetIcon,
@@ -44,6 +45,8 @@ function downloadLeadsCsv(tab: LeadTabRecord): void {
     "Email",
     "Email Verdict",
     "Phone",
+    "Profile URL",
+    "About / Why Chosen",
     "ICP Score",
     "Industry",
     "Region",
@@ -60,6 +63,8 @@ function downloadLeadsCsv(tab: LeadTabRecord): void {
         lead.email,
         lead.verdict,
         lead.phone,
+        lead.profileUrl,
+        lead.about,
         lead.icpScore,
         lead.industry,
         lead.region,
@@ -90,7 +95,20 @@ function verdictBadgeClass(verdict: string): string {
   if (verdict === "PLAUSIBLE" || verdict === "CATCHALL") {
     return "bg-warning/15 text-warning border-warning/30";
   }
+  if (verdict === "RISKY") return "bg-destructive/15 text-destructive border-destructive/30";
   return "bg-muted text-muted-foreground border-border";
+}
+
+function formatProfileLabel(profileUrl: string, fallback: string): string {
+  try {
+    const host = new URL(profileUrl).hostname.replace(/^www\./, "").toLowerCase();
+    if (host.includes("linkedin")) return "LinkedIn";
+    if (host.includes("x.com") || host.includes("twitter")) return "X";
+    if (host.includes("github")) return "GitHub";
+    return host;
+  } catch {
+    return fallback;
+  }
 }
 
 export function LeadFinderView() {
@@ -99,6 +117,7 @@ export function LeadFinderView() {
   const returnToBotWorkspace = useBotStore((s) => s.returnToBotWorkspace);
   const handoffPromptToBot = useBotStore((s) => s.handoffPromptToBot);
 
+  const [workspacePath, setWorkspacePath] = useState<string | null>(null);
   const [tabs, setTabs] = useState<ReadonlyArray<LeadTabRecord>>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -117,16 +136,20 @@ export function LeadFinderView() {
   const hasRunningJob = tabs.some((tab) => tab.job.status === "running");
   const shouldPoll = hasRunningJob || agentWorking;
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads persisted lead tabs from the server on mount
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads persisted lead tabs and shared Lead Finder workspace path on mount
   useEffect(() => {
     let active = true;
     const load = async () => {
       try {
-        const data = await buabotApi.listLeadTabs();
+        const [tabsData, wsData] = await Promise.all([
+          buabotApi.listLeadTabs(),
+          buabotApi.getLeadWorkspace(),
+        ]);
         if (!active) return;
-        setTabs(data.tabs);
+        setWorkspacePath(wsData.workspace.workspacePath);
+        setTabs(tabsData.tabs);
         setActiveTabId((prev) =>
-          prev && data.tabs.some((t) => t.id === prev) ? prev : (data.tabs[0]?.id ?? null),
+          prev && tabsData.tabs.some((t) => t.id === prev) ? prev : (tabsData.tabs[0]?.id ?? null),
         );
         setError(null);
       } catch (err) {
@@ -141,7 +164,7 @@ export function LeadFinderView() {
     };
   }, []);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes leads table live while the Lead Finder T3 agent or discovery job is active
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes leads table live while the active tab's T3 agent or discovery job is running
   useEffect(() => {
     if (!shouldPoll) return;
     let active = true;
@@ -266,7 +289,7 @@ export function LeadFinderView() {
   const handleUseSuggestion = (suggestion: string) => {
     if (!chatThreadRef) return;
     const withTab = activeTab
-      ? `${suggestion} and stream verified emails + phones into tab ${activeTab.id} ("${activeTab.title}").`
+      ? `${suggestion}. Include verified emails, phone numbers, profile links, and a brief note on why each lead was chosen, streaming into tab ${activeTab.id} ("${activeTab.title}").`
       : suggestion;
     useComposerDraftStore.getState().setPrompt(chatThreadRef, withTab);
   };
@@ -292,6 +315,8 @@ export function LeadFinderView() {
       lead.title,
       lead.email,
       lead.phone,
+      lead.about,
+      lead.profileUrl,
       lead.region,
     ]
       .join(" ")
@@ -322,14 +347,14 @@ export function LeadFinderView() {
           <div className="md:hidden">
             <SidebarTrigger aria-label={gt`Toggle sidebar`} />
           </div>
-          <button
+          <GlassButton
             type="button"
+            size="sm"
+            icon={<ArrowLeftIcon className="size-3" />}
             onClick={returnToBotWorkspace}
-            className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-2xs font-medium text-foreground"
           >
-            <ArrowLeftIcon className="size-3" />
             <T>Back</T>
-          </button>
+          </GlassButton>
           <h1 className="truncate text-sm font-semibold text-foreground">
             <T>Lead Finder</T>
           </h1>
@@ -339,42 +364,46 @@ export function LeadFinderView() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2 [-webkit-app-region:no-drag]">
-          <button
+          <GlassButton
             type="button"
-            onClick={() => void handleRefreshTabs()}
+            size="sm"
             aria-label={gt`Refresh leads`}
-            className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-2xs font-medium text-foreground"
-          >
-            <RefreshCwIcon className="size-3" />
-          </button>
+            icon={<RefreshCwIcon className="size-3" />}
+            onClick={() => void handleRefreshTabs()}
+          />
 
           {activeTab && activeTab.leads.length > 0 ? (
-            <button
+            <GlassButton
               type="button"
+              size="sm"
+              icon={<DownloadIcon className="size-3" />}
               onClick={() => {
                 downloadLeadsCsv(activeTab);
                 setNotice(gt`Exported ${activeTab.leads.length} leads to CSV`);
                 window.setTimeout(() => setNotice(null), 2600);
               }}
-              className="buabot-glass-pill flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-2xs font-medium text-foreground"
             >
-              <DownloadIcon className="size-3" />
               <T>Export CSV</T>
-            </button>
+            </GlassButton>
           ) : null}
 
           <div className="relative">
-            <button
+            <GlassButton
               type="button"
+              size="sm"
+              variant="filled"
               disabled={!activeTab || activeTab.leads.length === 0 || bots.length === 0}
+              icon={<Share2Icon className="size-3" />}
               onClick={() => setShareMenuOpen((open) => !open)}
-              className="buabot-glass-pill flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-2xs font-semibold text-foreground disabled:opacity-45"
             >
-              <Share2Icon className="size-3 text-primary" />
               <T>Share to Bot</T>
-            </button>
+            </GlassButton>
             {shareMenuOpen ? (
-              <div className="absolute top-full right-0 z-50 mt-1.5 w-60 overflow-hidden rounded-xl border border-border bg-popover p-1.5 shadow-xl">
+              <Glass
+                variant="regular"
+                style={{ borderRadius: 14 }}
+                className="absolute top-full right-0 z-50 mt-1.5 w-60 overflow-hidden p-1.5 shadow-xl"
+              >
                 <div className="px-2 py-1 text-3xs font-medium text-muted-foreground">
                   <T>Send leads CSV to a bot chat</T>
                 </div>
@@ -385,7 +414,7 @@ export function LeadFinderView() {
                       type="button"
                       disabled={sharingBotId !== null}
                       onClick={() => void handleShareToBot(bot.id)}
-                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted disabled:opacity-50"
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-white/10 disabled:opacity-50"
                     >
                       <BotAvatarCanvas avatar={bot.avatar} state={bot.status} size={22} still />
                       <div className="min-w-0 flex-1">
@@ -400,21 +429,30 @@ export function LeadFinderView() {
                     </button>
                   ))}
                 </div>
-              </div>
+              </Glass>
             ) : null}
           </div>
         </div>
       </header>
 
-      {/* Split Workspace: Real T3 Chat (left) + Lead Tabs & Live Table (right) */}
+      {/* Split Workspace: Per-Tab T3 Chat (left) + Lead Tabs & Live Table (right) */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Left: Real T3 ChatView with Model Picker & Full Agent Tools */}
-        <div className="flex min-h-0 w-[400px] shrink-0 flex-col border-r border-border xl:w-[460px]">
-          <LeadFinderChatPane
-            activeTabTitle={activeTab?.title ?? gt`Lead List`}
-            onWorkingChange={setAgentWorking}
-            onThreadReady={setChatThreadRef}
-          />
+        {/* Left: Independent T3 ChatView for the currently selected tab */}
+        <div className="flex min-h-0 w-[390px] shrink-0 flex-col border-r border-border xl:w-[440px]">
+          {activeTab ? (
+            <LeadFinderChatPane
+              key={activeTab.id}
+              tab={activeTab}
+              workspacePath={workspacePath}
+              onTabUpdated={replaceTabInState}
+              onWorkingChange={setAgentWorking}
+              onThreadReady={setChatThreadRef}
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+              <T>Loading chat...</T>
+            </div>
+          )}
         </div>
 
         {/* Right: Top Organization Tabs + Live Progress + Structured Leads Table */}
@@ -525,14 +563,15 @@ export function LeadFinderView() {
                     {activeTab.job.phoneCount}
                   </span>
                   {activeTab.job.status === "running" ? (
-                    <button
+                    <GlassButton
                       type="button"
+                      size="sm"
+                      destructive
+                      icon={<SquareIcon className="size-2.5" />}
                       onClick={() => void handleStopJob()}
-                      className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-3xs font-medium text-destructive"
                     >
-                      <SquareIcon className="size-2.5" />
                       <T>Stop</T>
-                    </button>
+                    </GlassButton>
                   ) : null}
                 </div>
               </div>
@@ -565,14 +604,13 @@ export function LeadFinderView() {
 
           {activeTab && activeTab.leads.length > 0 ? (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
-              <div className="flex min-w-44 flex-1 items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-2.5 py-1">
-                <SearchIcon className="size-3.5 text-muted-foreground" />
-                <input
-                  type="text"
+              <div className="min-w-44 flex-1">
+                <SearchField
+                  size="sm"
                   value={tableFilter}
-                  onChange={(e) => setTableFilter(e.target.value)}
-                  placeholder={gt`Filter leads by name, company, email, phone...`}
-                  className="w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
+                  onValueChange={setTableFilter}
+                  placeholder={gt`Filter by name, company, email, phone, or notes...`}
+                  className="w-full"
                 />
               </div>
               <div className="flex items-center gap-1 text-2xs">
@@ -583,19 +621,15 @@ export function LeadFinderView() {
                     ["phone", gt`Phones (${activeTab.job.phoneCount})`],
                   ] as const
                 ).map(([key, label]) => (
-                  <button
+                  <GlassButton
                     key={key}
                     type="button"
+                    size="sm"
+                    variant={filterMode === key ? "filled" : "glass"}
                     onClick={() => setFilterMode(key)}
-                    className={cn(
-                      "cursor-pointer rounded-full px-2.5 py-1 font-medium transition-colors",
-                      filterMode === key
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-muted text-muted-foreground hover:text-foreground",
-                    )}
                   >
                     {label}
-                  </button>
+                  </GlassButton>
                 ))}
               </div>
             </div>
@@ -610,12 +644,12 @@ export function LeadFinderView() {
               <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
                 <div className="max-w-md space-y-1.5">
                   <h2 className="text-sm font-semibold text-foreground">
-                    <T>Ask the Lead Finder chat to discover leads</T>
+                    <T>Ask this tab&apos;s chat to discover leads</T>
                   </h2>
                   <p className="text-xs text-muted-foreground">
                     <T>
-                      Pick any model in the chat on the left. Discovered leads with verified emails
-                      and phone numbers stream directly into this tab.
+                      Each tab has its own independent chat. Leads with verified emails, phone
+                      numbers, profile links, and fit notes stream directly into this table.
                     </T>
                   </p>
                 </div>
@@ -625,14 +659,14 @@ export function LeadFinderView() {
                     gt`Find 25 freight brokers in Texas`,
                     gt`Find 20 B2B SaaS founders in NYC`,
                   ].map((suggestion) => (
-                    <button
+                    <GlassButton
                       key={suggestion}
                       type="button"
+                      size="sm"
                       onClick={() => handleUseSuggestion(suggestion)}
-                      className="buabot-glass-pill cursor-pointer rounded-full px-3 py-1.5 text-2xs font-medium text-foreground transition-colors hover:bg-muted"
                     >
                       {suggestion}
-                    </button>
+                    </GlassButton>
                   ))}
                 </div>
               </div>
@@ -640,32 +674,35 @@ export function LeadFinderView() {
               <table className="w-full border-collapse text-left text-xs">
                 <thead className="sticky top-0 z-10 border-b border-border bg-muted/85 text-3xs font-semibold uppercase tracking-wide text-muted-foreground backdrop-blur">
                   <tr>
-                    <th className="w-10 px-3 py-2">#</th>
+                    <th className="w-9 px-3 py-2">#</th>
                     <th className="px-3 py-2">
-                      <T>Contact</T>
+                      <T>Contact &amp; Profile</T>
                     </th>
                     <th className="px-3 py-2">
                       <T>Company</T>
                     </th>
                     <th className="px-3 py-2">
-                      <T>Verified Email</T>
+                      <T>About / Why Chosen</T>
+                    </th>
+                    <th className="px-3 py-2">
+                      <T>Email</T>
                     </th>
                     <th className="px-3 py-2">
                       <T>Phone</T>
                     </th>
-                    <th className="w-16 px-3 py-2">
+                    <th className="w-14 px-3 py-2">
                       <T>ICP</T>
                     </th>
-                    <th className="w-10 px-2 py-2" />
+                    <th className="w-9 px-2 py-2" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
                   {visibleLeads.map((lead, idx) => (
-                    <tr key={lead.id} className="transition-colors hover:bg-muted/35">
-                      <td className="px-3 py-2 font-mono text-3xs text-muted-foreground">
+                    <tr key={lead.id} className="align-top transition-colors hover:bg-muted/35">
+                      <td className="px-3 py-2.5 font-mono text-3xs text-muted-foreground">
                         {idx + 1}
                       </td>
-                      <td className="max-w-44 px-3 py-2">
+                      <td className="max-w-44 px-3 py-2.5">
                         <div className="truncate font-medium text-foreground">
                           {lead.fullName || gt`Decision Maker`}
                         </div>
@@ -674,8 +711,23 @@ export function LeadFinderView() {
                             {lead.title}
                           </div>
                         ) : null}
+                        {lead.profileUrl ? (
+                          <a
+                            href={
+                              /^https?:\/\//i.test(lead.profileUrl)
+                                ? lead.profileUrl
+                                : `https://${lead.profileUrl}`
+                            }
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-1 inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-3xs font-medium text-primary hover:bg-primary/20"
+                          >
+                            <span>{formatProfileLabel(lead.profileUrl, gt`Profile`)}</span>
+                            <ExternalLinkIcon className="size-2.5" />
+                          </a>
+                        ) : null}
                       </td>
-                      <td className="max-w-48 px-3 py-2">
+                      <td className="max-w-40 px-3 py-2.5">
                         <div className="truncate font-medium text-foreground">{lead.company}</div>
                         {lead.domain ? (
                           <a
@@ -688,9 +740,18 @@ export function LeadFinderView() {
                           </a>
                         ) : null}
                       </td>
-                      <td className="max-w-60 px-3 py-2">
+                      <td className="max-w-64 px-3 py-2.5">
+                        {lead.about ? (
+                          <p className="line-clamp-3 text-2xs leading-snug text-muted-foreground">
+                            {lead.about}
+                          </p>
+                        ) : (
+                          <span className="text-3xs text-muted-foreground">-</span>
+                        )}
+                      </td>
+                      <td className="max-w-56 px-3 py-2.5">
                         {lead.email ? (
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="truncate font-mono text-2xs text-foreground">
                               {lead.email}
                             </span>
@@ -719,7 +780,7 @@ export function LeadFinderView() {
                           <span className="text-3xs text-muted-foreground">-</span>
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-3 py-2">
+                      <td className="whitespace-nowrap px-3 py-2.5">
                         {lead.phone ? (
                           <div className="flex items-center gap-1.5 font-mono text-2xs text-foreground">
                             <span>{lead.phone}</span>
@@ -740,10 +801,10 @@ export function LeadFinderView() {
                           <span className="text-3xs text-muted-foreground">-</span>
                         )}
                       </td>
-                      <td className="px-3 py-2 font-mono text-2xs text-foreground">
+                      <td className="px-3 py-2.5 font-mono text-2xs text-foreground">
                         {lead.icpScore}
                       </td>
-                      <td className="px-2 py-2">
+                      <td className="px-2 py-2.5">
                         <button
                           type="button"
                           aria-label={gt`Remove lead`}
