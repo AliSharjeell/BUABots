@@ -29,6 +29,7 @@ import {
 } from "./BuabotStore.ts";
 import { createGtmBridge } from "./gtmBridge.ts";
 import { parseJsonOrNull } from "./jsonCodec.ts";
+import { createPasswordVault } from "./passwordVault.ts";
 
 export const BUABOT_ROUTE_PREFIX = "/api/buabot";
 
@@ -301,6 +302,9 @@ export const layer = Layer.unwrap(
     const gtm = createGtmBridge(config.stateDir, () =>
       DateTime.formatIso(DateTime.makeUnsafe(clock.currentTimeMillisUnsafe())),
     );
+    const passwords = createPasswordVault(config.stateDir, () =>
+      DateTime.formatIso(DateTime.makeUnsafe(clock.currentTimeMillisUnsafe())),
+    );
     const auth = yield* EnvironmentAuth;
     const connections = yield* makeConnections();
     const windows = yield* makeWindowsSpaces(config.stateDir);
@@ -492,6 +496,23 @@ export const layer = Layer.unwrap(
           }
         });
         return jsonResponse(removed.body, removed.status);
+      }
+      if (method === "GET" && subPath === "/passwords/summary") {
+        return jsonResponse(passwords.summary());
+      }
+      if (method === "POST" && subPath === "/passwords/import-csv") {
+        const body = yield* readJsonBody(request);
+        const imported = yield* Effect.sync(() => {
+          try {
+            return { status: 200, body: passwords.importCsv(String(body.csv ?? "")) };
+          } catch (err) {
+            return {
+              status: 400,
+              body: { error: err instanceof Error ? err.message : String(err) },
+            };
+          }
+        });
+        return jsonResponse(imported.body, imported.status);
       }
       if (method === "GET" && subPath === "/platforms") {
         const res = yield* agui.listPlatforms();
