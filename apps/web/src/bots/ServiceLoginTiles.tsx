@@ -1,19 +1,23 @@
-// oxlint-disable shadcn/no-raw-colors -- official brand SVG marks (LinkedIn, WhatsApp, Gmail) require exact brand palette colors.
+// oxlint-disable shadcn/no-raw-colors -- official brand SVG marks (LinkedIn, WhatsApp, Gmail, Instagram) require exact brand palette colors.
 import { useGT } from "gt-react";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { useBotStore } from "./botStore";
 
 export interface QuickLoginService {
-  readonly id: "linkedin" | "whatsapp" | "gmail" | "x";
+  readonly id: "linkedin" | "whatsapp" | "gmail" | "x" | "instagram";
   readonly url: string;
 }
 
-export const QUICK_LOGIN_SERVICES: ReadonlyArray<QuickLoginService> = [
+export const QUICK_LOGIN_SERVICES_TOP: ReadonlyArray<QuickLoginService> = [
   { id: "linkedin", url: "https://www.linkedin.com/login" },
   { id: "whatsapp", url: "https://web.whatsapp.com" },
   { id: "gmail", url: "https://mail.google.com" },
+];
+
+export const QUICK_LOGIN_SERVICES_BOTTOM: ReadonlyArray<QuickLoginService> = [
   { id: "x", url: "https://x.com/i/flow/login" },
+  { id: "instagram", url: "https://www.instagram.com/accounts/login/" },
 ];
 
 function ServiceBrandIcon({ id }: { readonly id: QuickLoginService["id"] }) {
@@ -57,6 +61,33 @@ function ServiceBrandIcon({ id }: { readonly id: QuickLoginService["id"] }) {
           <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
         </svg>
       );
+    case "instagram":
+      return (
+        <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true">
+          <defs>
+            <linearGradient id="ig-brand-grad" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#FEDA75" />
+              <stop offset="25%" stopColor="#FA7E1E" />
+              <stop offset="50%" stopColor="#D62976" />
+              <stop offset="75%" stopColor="#962FBF" />
+              <stop offset="100%" stopColor="#4F5BD5" />
+            </linearGradient>
+          </defs>
+          <rect width="24" height="24" rx="6" fill="url(#ig-brand-grad)" />
+          <rect
+            x="5.5"
+            y="5.5"
+            width="13"
+            height="13"
+            rx="3.7"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="1.75"
+          />
+          <circle cx="12" cy="12" r="3.1" fill="none" stroke="#FFFFFF" strokeWidth="1.75" />
+          <circle cx="15.8" cy="8.2" r="1" fill="#FFFFFF" />
+        </svg>
+      );
   }
 }
 
@@ -78,56 +109,57 @@ export function ServiceLoginTiles() {
         return gt`Gmail`;
       case "x":
         return gt`X`;
+      case "instagram":
+        return gt`Instagram`;
     }
   };
 
-  return (
-    <div className="px-2.5 pb-2.5">
-      <div className="grid grid-cols-2 gap-1.5">
-        {QUICK_LOGIN_SERVICES.map((service) => {
-          const serviceLabel = labelFor(service.id);
-          const isGmail = service.id === "gmail";
-          const active = isGmail
-            ? mainPanelMode === "gmail"
-            : mainPanelMode === "auth" && serviceLogin?.id === service.id;
-          const busy = !isGmail && serviceLoginBusyId === service.id;
-          return (
-            <Tooltip key={service.id}>
-              <TooltipTrigger
-                render={
-                  <button
-                    type="button"
-                    data-active={active ? "true" : "false"}
-                    disabled={busy}
-                    aria-label={
-                      isGmail ? gt`Connect Gmail accounts` : gt`Sign in to ${serviceLabel}`
-                    }
-                    onClick={() => {
-                      if (isGmail) {
-                        openGmailView();
-                      } else {
-                        void openServiceLogin({
-                          id: service.id,
-                          label: serviceLabel,
-                          url: service.url,
-                        });
-                      }
-                    }}
-                    className="buabot-service-tile flex h-10 cursor-pointer items-center justify-center rounded-xl disabled:opacity-60"
-                  />
+  const renderTile = (service: QuickLoginService) => {
+    const serviceLabel = labelFor(service.id);
+    const isGmail = service.id === "gmail";
+    const active = isGmail
+      ? mainPanelMode === "gmail"
+      : mainPanelMode === "auth" && serviceLogin?.id === service.id;
+    const busy = !isGmail && serviceLoginBusyId === service.id;
+    return (
+      <Tooltip key={service.id}>
+        <TooltipTrigger
+          render={
+            <button
+              type="button"
+              data-active={active ? "true" : "false"}
+              disabled={busy}
+              aria-label={isGmail ? gt`Connect Gmail accounts` : gt`Sign in to ${serviceLabel}`}
+              onClick={() => {
+                if (isGmail) {
+                  openGmailView();
+                } else {
+                  void openServiceLogin({
+                    id: service.id,
+                    label: serviceLabel,
+                    url: service.url,
+                  });
                 }
-              >
-                <ServiceBrandIcon id={service.id} />
-              </TooltipTrigger>
-              <TooltipPopup side="bottom">
-                {isGmail
-                  ? gt`Connect Gmail accounts via App Password`
-                  : gt`Sign in to ${serviceLabel} (shared across all spaces)`}
-              </TooltipPopup>
-            </Tooltip>
-          );
-        })}
-      </div>
+              }}
+              className="buabot-service-tile flex h-10 cursor-pointer items-center justify-center rounded-xl disabled:opacity-60"
+            />
+          }
+        >
+          <ServiceBrandIcon id={service.id} />
+        </TooltipTrigger>
+        <TooltipPopup side="bottom">
+          {isGmail
+            ? gt`Connect Gmail accounts via App Password`
+            : gt`Sign in to ${serviceLabel} (shared across all spaces)`}
+        </TooltipPopup>
+      </Tooltip>
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-1.5 px-2.5 pb-2.5">
+      <div className="grid grid-cols-3 gap-1.5">{QUICK_LOGIN_SERVICES_TOP.map(renderTile)}</div>
+      <div className="grid grid-cols-2 gap-1.5">{QUICK_LOGIN_SERVICES_BOTTOM.map(renderTile)}</div>
     </div>
   );
 }
