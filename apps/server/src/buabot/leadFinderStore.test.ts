@@ -4,7 +4,12 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { afterEach, describe, expect, it } from "@effect/vitest";
 
-import { buildCsvFromLeads, createLeadFinderStore, parseLeadPrompt } from "./leadFinderStore.ts";
+import {
+  buildCsvFromLeads,
+  createLeadFinderStore,
+  extractVerdictString,
+  parseLeadPrompt,
+} from "./leadFinderStore.ts";
 
 const tempDirs: string[] = [];
 
@@ -173,8 +178,10 @@ describe("leadFinderStore", () => {
           domain: "apexvc.example",
           title: "General Partner",
           email: "sam@apexvc.example",
-          verdict: "SEND",
+          verdict: { verdict: "SEND", reason: "SMTP 250 OK" },
           phone: "(415) 555-0188",
+          profileUrl: "https://www.linkedin.com/in/samrivera",
+          about: "Leads seed rounds in AI developer tools across San Francisco.",
           icpScore: 91,
         },
       ],
@@ -182,8 +189,21 @@ describe("leadFinderStore", () => {
     );
     expect(bulk.added).toBe(1);
     expect(bulk.tab.title).toBe("SF VCs");
+    expect(bulk.tab.leads[0]?.verdict).toBe("SEND");
+    expect(bulk.tab.leads[0]?.profileUrl).toBe("https://www.linkedin.com/in/samrivera");
+    expect(bulk.tab.leads[0]?.about).toContain("AI developer tools");
     expect(bulk.tab.job.verifiedCount).toBe(1);
     expect(bulk.tab.job.phoneCount).toBe(1);
+
+    expect(extractVerdictString("[object Object]", true)).toBe("UNKNOWN");
+    expect(extractVerdictString({ status: "plausible" }, true)).toBe("PLAUSIBLE");
+
+    const linked = store.linkTabThread(remaining[0]!.id, {
+      linkedEnvironmentId: "env-1",
+      linkedProjectId: "proj-1",
+      linkedThreadId: "thread-1",
+    });
+    expect(linked.linkedThreadId).toBe("thread-1");
 
     const prog = store.updateJobProgress(remaining[0]!.id, {
       status: "running",
