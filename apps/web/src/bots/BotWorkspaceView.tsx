@@ -5,6 +5,7 @@ import {
   BotIcon,
   CheckIcon,
   Columns2Icon,
+  GlobeIcon,
   MessageSquareIcon,
   MonitorIcon,
   PlusIcon,
@@ -17,6 +18,8 @@ import { BotAvatarCanvas } from "./BotAvatarCanvas";
 import { BotT3ChatPane } from "./BotT3ChatPane";
 import { useBotStore } from "./botStore";
 import { BotComputer } from "./Connections";
+import { GmailAccountsView } from "./GmailAccountsView";
+import { SpacesOverviewView } from "./SpacesOverviewView";
 
 const DESKTOP_WIDTH_STORAGE_KEY = "buabot:split-desktop-width-pct";
 const DEFAULT_DESKTOP_WIDTH_PCT = 52;
@@ -67,6 +70,8 @@ export function BotWorkspaceView() {
   const quickCreateBot = useBotStore((s) => s.quickCreateBot);
   const layout = useBotStore((s) => s.workspaceLayout);
   const setLayout = useBotStore((s) => s.setWorkspaceLayout);
+  const mainPanelMode = useBotStore((s) => s.mainPanelMode);
+  const switchBotRuntimeMode = useBotStore((s) => s.switchBotRuntimeMode);
   const serviceLogin = useBotStore((s) => s.serviceLogin);
   const finishServiceLogin = useBotStore((s) => s.finishServiceLogin);
 
@@ -136,7 +141,15 @@ export function BotWorkspaceView() {
     );
   }
 
-  if (serviceLogin) {
+  if (mainPanelMode === "gmail") {
+    return <GmailAccountsView />;
+  }
+
+  if (mainPanelMode === "spaces") {
+    return <SpacesOverviewView />;
+  }
+
+  if (mainPanelMode === "auth" && serviceLogin) {
     const authNovncUrl = buildAuthNovncUrl(
       serviceLogin.desktop?.novnc_url,
       serviceLogin.desktop?.novnc_port,
@@ -185,7 +198,14 @@ export function BotWorkspaceView() {
           style={{ containerType: "size" }}
           className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black"
         >
-          {authNovncUrl ? (
+          {serviceLogin.error ? (
+            <div className="max-w-md space-y-2 px-6 text-center">
+              <p className="text-xs font-medium text-destructive">{serviceLogin.error}</p>
+              <p className="text-2xs text-muted-foreground">
+                <T>Restart the BUA Spaces server if you recently updated, then try again.</T>
+              </p>
+            </div>
+          ) : authNovncUrl ? (
             <iframe
               key={authNovncUrl}
               src={authNovncUrl}
@@ -293,7 +313,6 @@ export function BotWorkspaceView() {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 [-webkit-app-region:no-drag]">
-          {/* Glisse Liquid Glass Layout Toggle: Chat | Split | Desktop */}
           <div className="buabot-glass-segment flex items-center rounded-full p-0.5 text-2xs">
             <button
               type="button"
@@ -325,8 +344,28 @@ export function BotWorkspaceView() {
             </button>
             <button
               type="button"
+              data-active={layout === "browser" ? "true" : "false"}
+              onClick={() => {
+                setLayout("browser");
+                void switchBotRuntimeMode(activeBot.id, "windows-native", true);
+              }}
+              className={cn(
+                "flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors",
+                layout === "browser"
+                  ? "buabot-glass-pill text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <GlobeIcon className="size-3" />
+              <T>Browser</T>
+            </button>
+            <button
+              type="button"
               data-active={layout === "desktop" ? "true" : "false"}
-              onClick={() => setLayout("desktop")}
+              onClick={() => {
+                setLayout("desktop");
+                void switchBotRuntimeMode(activeBot.id, "linux", false);
+              }}
               className={cn(
                 "flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors",
                 layout === "desktop"
@@ -346,7 +385,7 @@ export function BotWorkspaceView() {
         ref={splitContainerRef}
         className={cn("flex min-h-0 flex-1 overflow-hidden", isResizing && "select-none")}
       >
-        {layout !== "desktop" ? (
+        {layout === "chat" || layout === "split" ? (
           <div
             className="flex min-h-0 min-w-0 flex-1 flex-col"
             style={layout === "split" ? { minWidth: 280 } : undefined}
