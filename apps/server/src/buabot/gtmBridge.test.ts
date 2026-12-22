@@ -63,11 +63,18 @@ describe("gtmBridge", () => {
       toEmail: "founder@example.com",
       subject: "Quick intro",
       body: "Hi there, quick note about automating your QA workflows.",
+      botId: "bot-ana",
+      botName: "Ana",
       dryRun: true,
     });
     expect(dry.ok).toBe(true);
     expect(dry.fromEmail).toBe("one@gmail.com");
+    expect(dry.botId).toBe("bot-ana");
+    expect(dry.direction).toBe("outbound");
+    expect(dry.messageId).toContain("@gmail.com");
     expect(gtm.listHistory(5)).toHaveLength(1);
+    expect(gtm.listMessages({ botId: "bot-ana", direction: "outbound" })).toHaveLength(1);
+    expect(gtm.listMessages({ botId: "bot-other", direction: "outbound" })).toHaveLength(0);
 
     const removed = gtm.removeMailbox("one@gmail.com");
     expect(removed.remainingMailboxes).toBe(1);
