@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Glass } from "glisse";
+import { Button as GlassButton, SegmentedControl } from "glisse";
 import { T, useGT } from "gt-react";
 import {
   BotIcon,
@@ -191,14 +191,15 @@ export function BotWorkspaceView() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2 [-webkit-app-region:no-drag]">
-            <button
+            <GlassButton
               type="button"
+              size="sm"
+              variant="filled"
+              icon={<CheckIcon className="size-3.5" />}
               onClick={() => void finishServiceLogin()}
-              className="buabot-glass-pill flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-2xs font-medium text-foreground"
             >
-              <CheckIcon className="size-3.5 text-success" />
-              <T>Done & Sync</T>
-            </button>
+              <T>Done &amp; Sync</T>
+            </GlassButton>
           </div>
         </header>
 
@@ -262,21 +263,15 @@ export function BotWorkspaceView() {
               <T>Create your first bot to start chatting and using its personal mini-desktop.</T>
             </p>
           </div>
-          <Glass
-            variant="regular"
-            interactive
-            className="rounded-full"
-            style={{ borderRadius: 999 }}
+          <GlassButton
+            type="button"
+            size="md"
+            variant="filled"
+            icon={<PlusIcon className="size-4" />}
+            onClick={() => void quickCreateBot()}
           >
-            <button
-              type="button"
-              onClick={() => void quickCreateBot()}
-              className="buabot-glass-pill flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium text-foreground"
-            >
-              <PlusIcon className="size-4" />
-              <T>Create Your First Bot</T>
-            </button>
-          </Glass>
+            <T>Create Your First Bot</T>
+          </GlassButton>
         </div>
       </SidebarInset>
     );
@@ -321,50 +316,44 @@ export function BotWorkspaceView() {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 [-webkit-app-region:no-drag]">
-          <div className="buabot-glass-segment flex items-center rounded-full p-0.5 text-2xs">
-            <button
-              type="button"
-              data-active={layout === "chat" ? "true" : "false"}
-              onClick={() => setLayout("chat")}
-              className={cn(
-                "flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors",
-                layout === "chat"
-                  ? "buabot-glass-pill text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <MessageSquareIcon className="size-3" />
-              <T>Chat</T>
-            </button>
-            <button
-              type="button"
-              data-active={layout === "split" ? "true" : "false"}
-              onClick={() => setLayout("split")}
-              className={cn(
-                "flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors",
-                layout === "split"
-                  ? "buabot-glass-pill text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <Columns2Icon className="size-3" />
-              <T>Split</T>
-            </button>
-            <button
-              type="button"
-              data-active={layout === "display" ? "true" : "false"}
-              onClick={() => setLayout("display")}
-              className={cn(
-                "flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors",
-                layout === "display"
-                  ? "buabot-glass-pill text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <MonitorIcon className="size-3" />
-              <T>Display</T>
-            </button>
-          </div>
+          <SegmentedControl
+            size="sm"
+            value={layout}
+            onValueChange={(next) => {
+              if (next === "chat" || next === "split" || next === "display") {
+                setLayout(next);
+              }
+            }}
+            items={[
+              {
+                value: "chat",
+                label: (
+                  <span className="flex items-center gap-1 text-2xs">
+                    <MessageSquareIcon className="size-3" />
+                    <T>Chat</T>
+                  </span>
+                ),
+              },
+              {
+                value: "split",
+                label: (
+                  <span className="flex items-center gap-1 text-2xs">
+                    <Columns2Icon className="size-3" />
+                    <T>Split</T>
+                  </span>
+                ),
+              },
+              {
+                value: "display",
+                label: (
+                  <span className="flex items-center gap-1 text-2xs">
+                    <MonitorIcon className="size-3" />
+                    <T>Display</T>
+                  </span>
+                ),
+              },
+            ]}
+          />
         </div>
       </header>
 
