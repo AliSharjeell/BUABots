@@ -4,10 +4,12 @@ import { T, useGT } from "gt-react";
 import {
   KeyRoundIcon,
   LayoutGridIcon,
+  MailIcon,
   PencilIcon,
   PlusIcon,
   SearchIcon,
   Trash2Icon,
+  UsersIcon,
 } from "lucide-react";
 
 import { isElectron } from "../env";
@@ -32,6 +34,8 @@ export function BotSidebar() {
   const refreshBots = useBotStore((s) => s.refreshBots);
   const selectBot = useBotStore((s) => s.selectBot);
   const openSpacesOverview = useBotStore((s) => s.openSpacesOverview);
+  const openLeadsView = useBotStore((s) => s.openLeadsView);
+  const openEmailsView = useBotStore((s) => s.openEmailsView);
   const openCreator = useBotStore((s) => s.openCreator);
   const quickCreateBot = useBotStore((s) => s.quickCreateBot);
   const quickCreating = useBotStore((s) => s.quickCreating);
@@ -102,7 +106,7 @@ export function BotSidebar() {
     <div className="flex h-full min-h-0 flex-col">
       <SidebarChromeHeader isElectron={isElectron} />
 
-      <div className="px-2.5 pb-2">
+      <div className="flex flex-col gap-1.5 px-2.5 pb-2">
         <button
           type="button"
           data-active={mainPanelMode === "spaces" ? "true" : "false"}
@@ -121,6 +125,36 @@ export function BotSidebar() {
             {bots.length}
           </span>
         </button>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            data-active={mainPanelMode === "leads" ? "true" : "false"}
+            onClick={() => {
+              openLeadsView();
+              if (isMobile) setOpenMobile(false);
+              if (pathname !== "/") void navigate({ to: "/" });
+            }}
+            className="buabot-glass-card flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-2xs font-semibold text-sidebar-foreground transition-colors"
+          >
+            <UsersIcon className="size-3.5 shrink-0" />
+            <T>Lead Finder</T>
+          </button>
+
+          <button
+            type="button"
+            data-active={mainPanelMode === "emails" ? "true" : "false"}
+            onClick={() => {
+              openEmailsView();
+              if (isMobile) setOpenMobile(false);
+              if (pathname !== "/") void navigate({ to: "/" });
+            }}
+            className="buabot-glass-card flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-2xs font-semibold text-sidebar-foreground transition-colors"
+          >
+            <MailIcon className="size-3.5 shrink-0" />
+            <T>Emails</T>
+          </button>
+        </div>
       </div>
 
       <ServiceLoginTiles />
