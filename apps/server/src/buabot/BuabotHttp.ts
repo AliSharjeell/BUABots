@@ -302,7 +302,7 @@ export const layer = Layer.unwrap(
     const clock = yield* Clock.Clock;
     const nowIso = () => DateTime.formatIso(DateTime.makeUnsafe(clock.currentTimeMillisUnsafe()));
     const gtm = createGtmBridge(config.stateDir, nowIso);
-    const leads = createLeadFinderStore(config.stateDir, nowIso);
+    const leads = createLeadFinderStore(config.stateDir, nowIso, { serverPort: config.port });
     const passwords = createPasswordVault(config.stateDir, nowIso);
     const auth = yield* EnvironmentAuth;
     const connections = yield* makeConnections();
@@ -325,7 +325,10 @@ export const layer = Layer.unwrap(
         : "/";
 
       const agentCall = method === "POST" && /^\/bots\/[^/]+\/browser\/agent$/.test(subPath);
-      if (method !== "GET" && !agentCall) {
+      const leadCliCall =
+        subPath.startsWith("/leads/") &&
+        leads.canAccessWithToken(request.headers["x-lead-finder-token"]);
+      if (method !== "GET" && !agentCall && !leadCliCall) {
         const session = yield* auth
           .authenticateHttpRequest(request)
           .pipe(Effect.orElseSucceed(() => null));
@@ -375,6 +378,7 @@ export const layer = Layer.unwrap(
       if (method === "POST" && subPath === "/auth-space/close") {
         const currentAuth = yield* agui.getGui(AUTH_SPACE_SESSION);
         if (currentAuth) {
+          yield* agui.syncBack(AUTH_SPACE_SESSION);
           yield* agui.resumeHuman(AUTH_SPACE_SESSION);
           yield* agui.stopGui(AUTH_SPACE_SESSION);
         }
@@ -525,6 +529,89 @@ export const layer = Layer.unwrap(
         });
         return jsonResponse(synced.body, synced.status);
       }
+      if (method === "GET" && subPath === "/leads/workspace") {
+        return jsonResponse({ workspace: leads.ensureWorkspace() });
+      }
+      if (method === "PATCH" && subPath === "/leads/workspace") {
+        const body = yield* readJsonBody(request);
+        const workspace = yield* Effect.sync(() =>
+          leads.updateWorkspaceMeta({
+            ...(body.linkedEnvironmentId !== undefined
+              ? {
+                  linkedEnvironmentId:
+                    typeof body.linkedEnvironmentId === "string" ? body.linkedEnvironmentId : null,
+                }
+              : {}),
+            ...(body.linkedProjectId !== undefined
+              ? {
+                  linkedProjectId:
+                    typeof body.linkedProjectId === "string" ? body.linkedProjectId : null,
+                }
+              : {}),
+            ...(body.linkedThreadId !== undefined
+              ? {
+                  linkedThreadId:
+                    typeof body.linkedThreadId === "string" ? body.linkedThreadId : null,
+                }
+              : {}),
+          }),
+        );
+        return jsonResponse({ workspace });
+      }
+      if (method === "POST" && subPath === "/leads/tools/verify-email") {
+        const body = yield* readJsonBody(request);
+        const res = yield* Effect.promise(async () => {
+          try {
+            return {
+              status: 200,
+              body: await gtm.verifyEmail(String(body.email ?? ""), body.skipSmtp === true),
+            };
+          } catch (err) {
+            return {
+              status: 400,
+              body: { error: err instanceof Error ? err.message : String(err) },
+            };
+          }
+        });
+        return jsonResponse(res.body, res.status);
+      }
+      if (method === "POST" && subPath === "/leads/tools/discover-emails") {
+        const body = yield* readJsonBody(request);
+        const res = yield* Effect.promise(async () => {
+          try {
+            return {
+              status: 200,
+              body: await gtm.discoverEmails(
+                String(body.domain ?? ""),
+                String(body.personName ?? ""),
+              ),
+            };
+          } catch (err) {
+            return {
+              status: 400,
+              body: { error: err instanceof Error ? err.message : String(err) },
+            };
+          }
+        });
+        return jsonResponse(res.body, res.status);
+      }
+      if (method === "POST" && subPath === "/leads/tools/scrape-phones") {
+        const body = yield* readJsonBody(request);
+        const domains = Array.isArray(body.domains)
+          ? body.domains.map((d) => String(d ?? "")).filter(Boolean)
+          : [];
+        const res = yield* Effect.promise(async () => {
+          try {
+            return { status: 200, body: { phones: await leads.scrapePhones(domains) } };
+          } catch (err) {
+            return {
+              status: 400,
+              body: { error: err instanceof Error ? err.message : String(err) },
+            };
+          }
+        });
+        return jsonResponse(res.body, res.status);
+      }
       if (method === "GET" && subPath === "/leads/tabs") {
         return jsonResponse({ tabs: leads.listTabs() });
       }
@@ -576,6 +663,60 @@ export const layer = Layer.unwrap(
             }
           });
           return jsonResponse(started.body, started.status);
+        }
+        if (method === "POST" && tabRest === "/leads/bulk") {
+          const body = yield* readJsonBody(request);
+          const rawLeads = Array.isArray(body.leads)
+            ? (body.leads as ReadonlyArray<Record<string, unknown>>)
+            : [];
+          const titleHint = typeof body.title === "string" ? body.title : undefined;
+          const appended = yield* Effect.sync(() => {
+            try {
+              return { status: 200, body: leads.appendLeads(tabId, rawLeads, titleHint) };
+            } catch (err) {
+              return {
+                status: 400,
+                body: { error: err instanceof Error ? err.message : String(err) },
+              };
+            }
+          });
+          return jsonResponse(appended.body, appended.status);
+        }
+        if (method === "POST" && tabRest === "/progress") {
+          const body = yield* readJsonBody(request);
+          const statusVal =
+            body.status === "idle" ||
+            body.status === "running" ||
+            body.status === "completed" ||
+            body.status === "stopped" ||
+            body.status === "error"
+              ? body.status
+              : undefined;
+          const updated = yield* Effect.sync(() => {
+            try {
+              return {
+                status: 200,
+                body: {
+                  tab: leads.updateJobProgress(tabId, {
+                    ...(statusVal ? { status: statusVal } : {}),
+                    ...(typeof body.targetCount === "number"
+                      ? { targetCount: body.targetCount }
+                      : {}),
+                    ...(typeof body.phase === "string" ? { phase: body.phase } : {}),
+                    ...(body.error !== undefined
+                      ? { error: typeof body.error === "string" ? body.error : null }
+                      : {}),
+                  }),
+                },
+              };
+            } catch (err) {
+              return {
+                status: 404,
+                body: { error: err instanceof Error ? err.message : String(err) },
+              };
+            }
+          });
+          return jsonResponse(updated.body, updated.status);
         }
         if (method === "POST" && tabRest === "/stop") {
           const stopped = yield* Effect.sync(() => {
