@@ -1,4 +1,5 @@
-// oxlint-disable shadcn/no-raw-colors -- official brand SVG marks (LinkedIn, WhatsApp, Gmail, Instagram) require exact brand palette colors.
+// oxlint-disable shadcn/no-raw-colors -- official brand SVG marks (LinkedIn, WhatsApp, Gmail) require exact brand palette colors.
+import { Glass } from "glisse";
 import { useGT } from "gt-react";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
@@ -102,28 +103,35 @@ export function ServiceLoginTiles() {
       <Tooltip key={service.id}>
         <TooltipTrigger
           render={
-            <button
-              type="button"
-              data-active={active ? "true" : "false"}
-              disabled={busy}
-              aria-label={isGmail ? gt`Connect Gmail accounts` : gt`Sign in to ${serviceLabel}`}
-              onClick={() => {
-                if (isGmail) {
-                  openGmailView();
-                } else {
-                  void openServiceLogin({
-                    id: service.id,
-                    label: serviceLabel,
-                    url: service.url,
-                  });
-                }
-              }}
-              className="buabot-service-tile flex h-10 cursor-pointer items-center justify-center rounded-xl disabled:opacity-60"
-            />
+            <Glass
+              variant="regular"
+              interactive
+              style={{ borderRadius: 12 }}
+              className="overflow-hidden"
+            >
+              <button
+                type="button"
+                data-active={active ? "true" : "false"}
+                disabled={busy}
+                aria-label={isGmail ? gt`Connect Gmail accounts` : gt`Sign in to ${serviceLabel}`}
+                onClick={() => {
+                  if (isGmail) {
+                    openGmailView();
+                  } else {
+                    void openServiceLogin({
+                      id: service.id,
+                      label: serviceLabel,
+                      url: service.url,
+                    });
+                  }
+                }}
+                className="flex h-10 w-full cursor-pointer items-center justify-center rounded-xl transition-colors data-[active=true]:bg-white/15 disabled:opacity-60"
+              >
+                <ServiceBrandIcon id={service.id} />
+              </button>
+            </Glass>
           }
-        >
-          <ServiceBrandIcon id={service.id} />
-        </TooltipTrigger>
+        />
         <TooltipPopup side="bottom">
           {isGmail
             ? gt`Connect Gmail accounts via App Password`
