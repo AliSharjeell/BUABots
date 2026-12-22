@@ -63,30 +63,7 @@ function ServiceBrandIcon({ id }: { readonly id: QuickLoginService["id"] }) {
       );
     case "instagram":
       return (
-        <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true">
-          <defs>
-            <linearGradient id="ig-brand-grad" x1="0%" y1="100%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#FEDA75" />
-              <stop offset="25%" stopColor="#FA7E1E" />
-              <stop offset="50%" stopColor="#D62976" />
-              <stop offset="75%" stopColor="#962FBF" />
-              <stop offset="100%" stopColor="#4F5BD5" />
-            </linearGradient>
-          </defs>
-          <rect width="24" height="24" rx="6" fill="url(#ig-brand-grad)" />
-          <rect
-            x="5.5"
-            y="5.5"
-            width="13"
-            height="13"
-            rx="3.7"
-            fill="none"
-            stroke="#FFFFFF"
-            strokeWidth="1.75"
-          />
-          <circle cx="12" cy="12" r="3.1" fill="none" stroke="#FFFFFF" strokeWidth="1.75" />
-          <circle cx="15.8" cy="8.2" r="1" fill="#FFFFFF" />
-        </svg>
+        <img src="/instagram-logo.png" alt="" draggable={false} className="size-5 object-contain" />
       );
   }
 }
