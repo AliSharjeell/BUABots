@@ -85,6 +85,32 @@ async function launch(bot: BotRecord, root: string) {
         `(async()=>{const t=await chrome.tabs.getCurrent();return (await chrome.tabs.query({windowId:t.windowId})).filter(p=>p.id!==t.id).map(({id,url,active,title})=>({id,url,active,title}))})()`,
       )) as { id: number; url: string; active: boolean; title: string }[];
     }
+    // The same URL can be open in several tabs. Cache only identities confirmed
+    // by Chromium. Switching a Playwright page affects this headless context alone.
+    const known = new WeakMap<Page, number>();
+    async function resolveTab(tab: { id: number; url: string }) {
+      const pages = context.pages().filter((p) => p !== bridge && p.url() === tab.url);
+      const cached = pages.find((p) => known.get(p) === tab.id);
+      if (cached) return cached;
+      if (pages.length === 1 && !known.has(pages[0]!)) {
+        known.set(pages[0]!, tab.id);
+        return pages[0];
+      }
+      try {
+        for (const p of pages) {
+          if (known.has(p)) continue;
+          await p.bringToFront();
+          const actual = (await tabs()).find((item) => item.active);
+          if (!actual || actual.url !== tab.url) break;
+          known.set(p, actual.id);
+          if (actual.id === tab.id) return p;
+        }
+      } finally {
+        if (pages.length)
+          await bridge.evaluate(`chrome.tabs.update(${tab.id},{active:true}).then(()=>true)`);
+      }
+      return undefined;
+    }
     const pointers = new WeakMap<Page, { x: number; y: number }>();
     async function execute(cmd: Command): Promise<Reply> {
       guard();
@@ -111,6 +137,7 @@ async function launch(bot: BotRecord, root: string) {
       if (cmd.op === "open") {
         const address = urlFor(cmd.url);
         const page = await context.newPage();
+        await page.bringToFront();
         if (address !== "about:blank") await page.goto(address, { waitUntil: "commit" });
         return { value: await tabs() };
       }
@@ -126,10 +153,8 @@ async function launch(bot: BotRecord, root: string) {
       if (!tab) return failed("No active tab. Open a tab in the bot browser.");
       if (cmd.tabId != null && cmd.tabId !== tab.id)
         return failed("The tab changed. Wait for a fresh preview.");
-      const matches = context.pages().filter((p) => p !== bridge && p.url() === tab.url);
-      if (matches.length !== 1)
-        return failed("Cannot identify the active tab. Close duplicates or refresh the preview.");
-      const page = matches[0]!;
+      const page = await resolveTab(tab);
+      if (!page) return failed("The active tab changed. Refresh the preview.");
       if (cmd.op === "shot") {
         const large = cmd.height === 720;
         const image = await page.screenshot({
@@ -138,6 +163,8 @@ async function launch(bot: BotRecord, root: string) {
           scale: large ? "css" : "device",
           timeout: 3000,
         });
+        if (page.url() !== tab.url || !(await tabs()).some((t) => t.id === tab.id && t.active))
+          return failed("The page changed during capture.");
         return {
           value: {
             frame: "data:image/jpeg;base64," + image.toString("base64"),
