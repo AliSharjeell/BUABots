@@ -7,7 +7,6 @@ import { cn } from "../lib/utils";
 import { BotAvatarCanvas } from "./BotAvatarCanvas";
 import { useBotStore } from "./botStore";
 import { MiniDesktopCursorController } from "./miniDesktopCursor";
-import { WindowsPreview } from "./WindowsPreview";
 import { buabotApi, buabotApiUrl, type BotRecord } from "./types";
 
 function buildLiveNovncUrl(rawUrl: string | undefined, port: number | undefined): string | null {
@@ -79,12 +78,12 @@ export function MiniDesktopPreview({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- poll lightweight 480p/854px JPEG frame for macOS/WSM sessions without noVNC only while tab is visible
   useEffect(() => {
-    if (!isRunning || novncUrl || osPlatform === "windows-native") return;
+    if (!isRunning || novncUrl) return;
     const timer = window.setInterval(() => {
       if (!document.hidden) setFrameTick((t) => t + 1);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [isRunning, novncUrl, osPlatform]);
+  }, [isRunning, novncUrl]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls running mini-desktop telemetry (RSS, display, human_needed) while active
   useEffect(() => {
@@ -102,7 +101,7 @@ export function MiniDesktopPreview({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mounts the connected agent cursor overlay and subscribes to live agui SSE cursor events while the mini-desktop runs
   useEffect(() => {
-    if (!isRunning || !stageRef.current || osPlatform === "windows-native") return;
+    if (!isRunning || !stageRef.current) return;
     const controller = new MiniDesktopCursorController(stageRef.current);
     controller.ensureMounted();
     cursorRef.current = controller;
@@ -227,7 +226,6 @@ export function MiniDesktopPreview({
     desktop?.height,
     desktop?.width,
     gt,
-    osPlatform,
     isRunning,
   ]);
 
@@ -275,7 +273,7 @@ export function MiniDesktopPreview({
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
       {/* Unified Single-Row Display Header */}
-      <div className="relative z-20 flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
+      <div className="relative z-20 flex flex-wrap items-center justify-between gap-1.5 border-b border-border px-2.5 py-1.5">
         <div className="flex min-w-0 items-center gap-1.5">
           <span
             className={`size-2 shrink-0 rounded-full ${
@@ -286,21 +284,21 @@ export function MiniDesktopPreview({
                   : "bg-success"
             }`}
           />
-          <MonitorIcon className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="truncate font-mono text-2xs font-medium text-foreground">
+          <MonitorIcon className="hidden size-3.5 shrink-0 text-muted-foreground xl:block" />
+          <span className="hidden truncate font-mono text-2xs font-medium text-foreground 2xl:inline">
             {bot.desktop.sessionName}
           </span>
-          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-3xs text-muted-foreground">
+          <span className="hidden shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-3xs text-muted-foreground 2xl:inline">
             {osLabel}
           </span>
           {typeof desktop?.rss_mb === "number" ? (
-            <span className="hidden shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-3xs text-muted-foreground xl:inline">
+            <span className="hidden shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-3xs text-muted-foreground 2xl:inline">
               {`${Math.round(desktop.rss_mb)} MiB`}
             </span>
           ) : null}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-1">
           {headerActions}
           {isRunning ? (
             <>
@@ -358,9 +356,7 @@ export function MiniDesktopPreview({
         )}
       >
         {isRunning ? (
-          osPlatform === "windows-native" ? (
-            <WindowsPreview key={bot.id} id={bot.id} control={!!desktop.human_needed} />
-          ) : novncUrl ? (
+          novncUrl ? (
             <iframe
               key={`${bot.id}-${novncUrl}`}
               src={novncUrl}
@@ -410,9 +406,7 @@ export function MiniDesktopPreview({
                 {gt`Open WSM Manager`}
               </GlassButton>
             ) : null}
-            {osPlatform !== "windows-native" &&
-            resources?.mem_available_mb !== undefined &&
-            resources?.mem_total_mb !== undefined ? (
+            {resources?.mem_available_mb !== undefined && resources?.mem_total_mb !== undefined ? (
               <p className="font-mono text-3xs text-muted-foreground">
                 {`${Math.round(resources.mem_available_mb)}/${Math.round(resources.mem_total_mb)} MiB free`}
               </p>
