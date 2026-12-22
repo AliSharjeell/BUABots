@@ -140,6 +140,70 @@ export interface BotRecord {
   readonly liveDesktop: LiveDesktopSession | null;
 }
 
+export interface LeadItemRecord {
+  readonly id: string;
+  readonly fullName: string;
+  readonly company: string;
+  readonly domain: string;
+  readonly title: string;
+  readonly email: string;
+  readonly verdict: string;
+  readonly phone: string;
+  readonly icpScore: number;
+  readonly industry: string;
+  readonly region: string;
+  readonly website: string;
+  readonly addedAt: string;
+}
+
+export interface LeadChatMessageRecord {
+  readonly id: string;
+  readonly role: "user" | "assistant";
+  readonly content: string;
+  readonly createdAt: string;
+}
+
+export interface LeadJobStateRecord {
+  readonly status: "idle" | "running" | "completed" | "stopped" | "error";
+  readonly targetCount: number;
+  readonly foundCount: number;
+  readonly verifiedCount: number;
+  readonly phoneCount: number;
+  readonly phase: string;
+  readonly error: string | null;
+  readonly startedAt: string | null;
+  readonly updatedAt: string | null;
+}
+
+export interface LeadTabRecord {
+  readonly id: string;
+  readonly title: string;
+  readonly query: string;
+  readonly messages: ReadonlyArray<LeadChatMessageRecord>;
+  readonly leads: ReadonlyArray<LeadItemRecord>;
+  readonly job: LeadJobStateRecord;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface BotEmailMessageRecord {
+  readonly id: string;
+  readonly botId: string | null;
+  readonly botName: string;
+  readonly direction: "outbound" | "inbound";
+  readonly fromEmail: string;
+  readonly toEmail: string;
+  readonly subject: string;
+  readonly bodyPreview: string;
+  readonly body: string;
+  readonly messageId: string;
+  readonly inReplyTo: string;
+  readonly status: "sent" | "dry_run" | "received";
+  readonly spamScore: number;
+  readonly sentAt: string;
+  readonly read: boolean;
+}
+
 export interface CreateBotPayload {
   readonly name: string;
   readonly role: string;
@@ -450,4 +514,90 @@ export const buabotApi = {
       method: "POST",
       body: JSON.stringify({ csv }),
     }),
+
+  listLeadTabs: () => apiJson<{ readonly tabs: ReadonlyArray<LeadTabRecord> }>("/leads/tabs"),
+
+  createLeadTab: (title?: string) =>
+    apiJson<{ readonly tab: LeadTabRecord; readonly tabs: ReadonlyArray<LeadTabRecord> }>(
+      "/leads/tabs",
+      {
+        method: "POST",
+        body: JSON.stringify(title ? { title } : {}),
+      },
+    ),
+
+  renameLeadTab: (tabId: string, title: string) =>
+    apiJson<{ readonly tab: LeadTabRecord }>(`/leads/tabs/${encodeURIComponent(tabId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ title }),
+    }),
+
+  deleteLeadTab: (tabId: string) =>
+    apiJson<{ readonly ok: boolean; readonly tabs: ReadonlyArray<LeadTabRecord> }>(
+      `/leads/tabs/${encodeURIComponent(tabId)}`,
+      { method: "DELETE" },
+    ),
+
+  chatLeadTab: (tabId: string, prompt: string) =>
+    apiJson<{ readonly tab: LeadTabRecord }>(`/leads/tabs/${encodeURIComponent(tabId)}/chat`, {
+      method: "POST",
+      body: JSON.stringify({ prompt }),
+    }),
+
+  stopLeadTab: (tabId: string) =>
+    apiJson<{ readonly tab: LeadTabRecord }>(`/leads/tabs/${encodeURIComponent(tabId)}/stop`, {
+      method: "POST",
+    }),
+
+  deleteLeadItem: (tabId: string, leadId: string) =>
+    apiJson<{ readonly tab: LeadTabRecord }>(
+      `/leads/tabs/${encodeURIComponent(tabId)}/leads/${encodeURIComponent(leadId)}`,
+      { method: "DELETE" },
+    ),
+
+  shareLeadTabToBot: (tabId: string, botId: string) =>
+    apiJson<{
+      readonly ok: boolean;
+      readonly botId: string;
+      readonly botName: string;
+      readonly tabId: string;
+      readonly tabTitle: string;
+      readonly filename: string;
+      readonly filePath: string;
+      readonly count: number;
+      readonly verifiedCount: number;
+      readonly phoneCount: number;
+      readonly prompt: string;
+    }>(`/leads/tabs/${encodeURIComponent(tabId)}/share`, {
+      method: "POST",
+      body: JSON.stringify({ botId }),
+    }),
+
+  listEmails: (params?: {
+    readonly botId?: string;
+    readonly direction?: "all" | "outbound" | "inbound";
+    readonly limit?: number;
+  }) => {
+    const search = new URLSearchParams();
+    if (params?.botId) search.set("botId", params.botId);
+    if (params?.direction) search.set("direction", params.direction);
+    if (params?.limit) search.set("limit", String(params.limit));
+    const qs = search.toString();
+    return apiJson<{
+      readonly messages: ReadonlyArray<BotEmailMessageRecord>;
+      readonly accounts: ReadonlyArray<{
+        readonly id: string;
+        readonly email: string;
+        readonly displayName: string;
+      }>;
+    }>(qs ? `/emails?${qs}` : "/emails");
+  },
+
+  syncEmails: () =>
+    apiJson<{
+      readonly ok: boolean;
+      readonly syncedCount: number;
+      readonly totalMessages: number;
+      readonly errors: ReadonlyArray<string>;
+    }>("/emails/sync", { method: "POST" }),
 };
