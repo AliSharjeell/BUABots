@@ -35,6 +35,29 @@ function readStoredDesktopWidthPct(): number {
   }
 }
 
+function buildAuthNovncUrl(rawUrl: string | undefined, port: number | undefined): string | null {
+  const base = rawUrl?.trim() || (port ? `http://127.0.0.1:${port}/vnc.html` : null);
+  if (!base) return null;
+  try {
+    const parsed = new URL(base);
+    if (!parsed.searchParams.has("autoconnect")) parsed.searchParams.set("autoconnect", "true");
+    if (!parsed.searchParams.has("resize")) parsed.searchParams.set("resize", "scale");
+    if (!parsed.searchParams.has("reconnect")) parsed.searchParams.set("reconnect", "true");
+    if (!parsed.searchParams.has("show_dot")) parsed.searchParams.set("show_dot", "true");
+    if (
+      parsed.hostname === "127.0.0.1" ||
+      parsed.hostname === "localhost" ||
+      parsed.hostname === "::1"
+    ) {
+      if (!parsed.searchParams.has("compression")) parsed.searchParams.set("compression", "0");
+      if (!parsed.searchParams.has("quality")) parsed.searchParams.set("quality", "7");
+    }
+    return parsed.toString();
+  } catch {
+    return base;
+  }
+}
+
 export function BotWorkspaceView() {
   const gt = useGT();
   const bots = useBotStore((s) => s.bots);
@@ -107,7 +130,80 @@ export function BotWorkspaceView() {
     return (
       <SidebarInset role="main" className="h-dvh min-h-0 overflow-hidden">
         <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">
-          <T>Loading BUA Bots workspace...</T>
+          <T>Loading BUA Spaces workspace...</T>
+        </div>
+      </SidebarInset>
+    );
+  }
+
+  if (serviceLogin) {
+    const authNovncUrl = buildAuthNovncUrl(
+      serviceLogin.desktop?.novnc_url,
+      serviceLogin.desktop?.novnc_port,
+    );
+    const frameW = serviceLogin.desktop?.width ?? 1280;
+    const frameH = serviceLogin.desktop?.height ?? 800;
+    return (
+      <SidebarInset role="main" className="flex h-dvh min-h-0 flex-col overflow-hidden">
+        <header
+          className={cn(
+            "flex h-[var(--workspace-topbar-height)] shrink-0 items-center justify-between gap-3 border-b border-border px-4",
+            isElectron && "drag-region",
+          )}
+          style={
+            reserveWindowsControlsInset
+              ? { paddingInlineEnd: "max(var(--workspace-native-controls-inset), 152px)" }
+              : undefined
+          }
+        >
+          <div className="flex min-w-0 items-center gap-2 [-webkit-app-region:no-drag]">
+            <div className="md:hidden">
+              <SidebarTrigger aria-label={gt`Toggle sidebar`} />
+            </div>
+            <span className="size-2 shrink-0 rounded-full bg-success" />
+            <h1 className="truncate text-sm font-semibold text-foreground">
+              {gt`Sign in to ${serviceLogin.label}`}
+            </h1>
+            <span className="hidden rounded bg-muted px-1.5 py-0.5 font-mono text-3xs text-muted-foreground sm:inline">
+              {gt`Shared Auth Space`}
+            </span>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2 [-webkit-app-region:no-drag]">
+            <button
+              type="button"
+              onClick={() => void finishServiceLogin()}
+              className="buabot-glass-pill flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-2xs font-medium text-foreground"
+            >
+              <CheckIcon className="size-3.5 text-success" />
+              <T>Done & Sync</T>
+            </button>
+          </div>
+        </header>
+
+        <div
+          style={{ containerType: "size" }}
+          className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black"
+        >
+          {authNovncUrl ? (
+            <iframe
+              key={authNovncUrl}
+              src={authNovncUrl}
+              title={gt`${serviceLogin.label} sign-in space`}
+              style={{
+                width: `min(100cqw, calc(100cqh * ${frameW} / ${frameH}))`,
+                height: `min(100cqh, calc(100cqw * ${frameH} / ${frameW}))`,
+              }}
+              className="border-0 bg-black"
+              // oxlint-disable-next-line react/iframe-missing-sandbox -- local noVNC viewer requires scripts and same-origin for WebSocket canvas
+              sandbox="allow-same-origin allow-scripts allow-forms allow-pointer-lock"
+              allow="clipboard-read; clipboard-write"
+            />
+          ) : (
+            <div className="text-xs text-muted-foreground">
+              {gt`Starting shared WSL Spaces session for ${serviceLogin.label}...`}
+            </div>
+          )}
         </div>
       </SidebarInset>
     );
@@ -132,7 +228,7 @@ export function BotWorkspaceView() {
           </div>
           <div className="max-w-md space-y-1.5">
             <h1 className="text-lg font-semibold text-foreground">
-              <T>Welcome to BUA Bots</T>
+              <T>Welcome to BUA Spaces</T>
             </h1>
             <p className="text-xs text-muted-foreground">
               <T>Create your first bot to start chatting and using its personal mini-desktop.</T>
@@ -244,26 +340,6 @@ export function BotWorkspaceView() {
           </div>
         </div>
       </header>
-
-      {/* Quick Service Sign-In Banner when opened from a sidebar service icon */}
-      {serviceLogin && layout === "desktop" ? (
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-2 text-xs">
-          <div className="flex min-w-0 items-center gap-2 text-muted-foreground">
-            <span className="size-2 shrink-0 rounded-full bg-success" />
-            <span className="truncate">
-              {gt`Sign in to ${serviceLogin.label} inside WSL Spaces. Your session automatically syncs to every bot.`}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => void finishServiceLogin()}
-            className="buabot-glass-pill flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-2xs font-medium text-foreground"
-          >
-            <CheckIcon className="size-3.5 text-success" />
-            <T>Done & Sync</T>
-          </button>
-        </div>
-      ) : null}
 
       {/* Main Split Body: Real T3 Provider ChatView + Resizable Live Mini-Desktop Preview */}
       <div
