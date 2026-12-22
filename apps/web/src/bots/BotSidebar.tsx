@@ -1,7 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
-import { PencilIcon, PlusIcon, SearchIcon, Trash2Icon } from "lucide-react";
+import {
+  KeyRoundIcon,
+  LayoutGridIcon,
+  PencilIcon,
+  PlusIcon,
+  SearchIcon,
+  Trash2Icon,
+} from "lucide-react";
 
 import { isElectron } from "../env";
 import { cn } from "../lib/utils";
@@ -10,6 +17,7 @@ import { SidebarContent, useSidebarMobile } from "../components/ui/sidebar";
 import { BotAvatarCanvas } from "./BotAvatarCanvas";
 import { ServiceLoginTiles } from "./ServiceLoginTiles";
 import { useBotStore } from "./botStore";
+import { buabotApi } from "./types";
 
 export function BotSidebar() {
   const gt = useGT();
@@ -19,17 +27,22 @@ export function BotSidebar() {
 
   const bots = useBotStore((s) => s.bots);
   const selectedBotId = useBotStore((s) => s.selectedBotId);
+  const mainPanelMode = useBotStore((s) => s.mainPanelMode);
   const initialized = useBotStore((s) => s.initialized);
   const refreshBots = useBotStore((s) => s.refreshBots);
   const selectBot = useBotStore((s) => s.selectBot);
+  const openSpacesOverview = useBotStore((s) => s.openSpacesOverview);
   const openCreator = useBotStore((s) => s.openCreator);
   const quickCreateBot = useBotStore((s) => s.quickCreateBot);
   const quickCreating = useBotStore((s) => s.quickCreating);
   const deleteBot = useBotStore((s) => s.deleteBot);
 
   const [query, setQuery] = useState("");
+  const [importNotice, setImportNotice] = useState<string | null>(null);
+  const [importingCsv, setImportingCsv] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads bots and refreshes live mini-desktop status on a background interval
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads bots and refreshes live space status on a background interval
   useEffect(() => {
     if (!initialized) {
       void refreshBots();
@@ -67,9 +80,50 @@ export function BotSidebar() {
     }
   };
 
+  const handleCsvChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setImportingCsv(true);
+    setImportNotice(null);
+    try {
+      const text = await file.text();
+      const res = await buabotApi.importPasswordsCsv(text);
+      setImportNotice(gt`Imported ${res.imported} passwords (${res.total} saved)`);
+      window.setTimeout(() => setImportNotice(null), 4500);
+    } catch (err) {
+      setImportNotice(err instanceof Error ? err.message : gt`Could not import CSV`);
+    } finally {
+      setImportingCsv(false);
+    }
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <SidebarChromeHeader isElectron={isElectron} />
+
+      <div className="px-2.5 pb-2">
+        <button
+          type="button"
+          data-active={mainPanelMode === "spaces" ? "true" : "false"}
+          onClick={() => {
+            openSpacesOverview();
+            if (isMobile) setOpenMobile(false);
+            if (pathname !== "/") void navigate({ to: "/" });
+          }}
+          className="buabot-glass-card flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-sidebar-foreground transition-colors"
+        >
+          <span className="flex items-center gap-2">
+            <LayoutGridIcon className="size-3.5" />
+            <T>Spaces</T>
+          </span>
+          <span className="rounded-md bg-white/10 px-1.5 py-0.5 font-mono text-3xs text-sidebar-muted-foreground">
+            {bots.length}
+          </span>
+        </button>
+      </div>
+
+      <ServiceLoginTiles />
 
       <div className="flex items-center gap-1.5 px-2.5 pb-2">
         <div className="buabot-glass-card flex min-w-0 flex-1 items-center gap-2 rounded-full px-3 py-1.5">
@@ -92,29 +146,28 @@ export function BotSidebar() {
               if (pathname !== "/") void navigate({ to: "/" });
             });
           }}
-          aria-label={gt`New Bot`}
+          aria-label={gt`New Space`}
           className="buabot-glass-card flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-sidebar-foreground transition-colors disabled:opacity-50"
         >
           <PlusIcon className="size-4" />
         </button>
       </div>
 
-      <ServiceLoginTiles />
-
       <SidebarContent className="min-h-0 flex-1 overflow-y-auto">
         <div className="px-2.5 py-1">
           {filteredBots.length === 0 ? (
             <div className="rounded-xl px-3 py-5 text-center text-xs text-sidebar-muted-foreground">
               {bots.length === 0 ? (
-                <T>No bots yet. Click New Bot to create one.</T>
+                <T>No spaces yet. Click + to create one.</T>
               ) : (
-                <T>No bots match your search.</T>
+                <T>No spaces match your search.</T>
               )}
             </div>
           ) : (
             <div className="flex flex-col gap-1">
               {filteredBots.map((bot) => {
-                const active = pathname === "/" && selectedBotId === bot.id;
+                const active =
+                  pathname === "/" && mainPanelMode === "bot" && selectedBotId === bot.id;
                 const isRunning = bot.liveDesktop !== null;
                 return (
                   <div
@@ -196,6 +249,30 @@ export function BotSidebar() {
           )}
         </div>
       </SidebarContent>
+
+      <div className="px-2.5 pt-2 pb-1">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".csv,text/csv"
+          onChange={(event) => void handleCsvChange(event)}
+          className="hidden"
+        />
+        <button
+          type="button"
+          disabled={importingCsv}
+          onClick={() => fileInputRef.current?.click()}
+          className="buabot-glass-card flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2 text-2xs font-medium text-sidebar-foreground transition-colors disabled:opacity-50"
+        >
+          <KeyRoundIcon className="size-3.5 shrink-0" />
+          <span>{importingCsv ? gt`Importing...` : gt`Import Passwords CSV`}</span>
+        </button>
+        {importNotice ? (
+          <p className="mt-1 truncate px-1 text-center text-3xs text-sidebar-muted-foreground">
+            {importNotice}
+          </p>
+        ) : null}
+      </div>
 
       <SidebarChromeFooter isElectron={isElectron} />
     </div>
