@@ -1,14 +1,13 @@
 import { useEffect, useState } from "react";
+import { Button as GlassButton, SearchField, SegmentedControl } from "glisse";
 import { T, useGT } from "gt-react";
 import {
   ArrowDownLeftIcon,
   ArrowLeftIcon,
   ArrowUpRightIcon,
   InboxIcon,
-  Loader2Icon,
   MailIcon,
   RefreshCwIcon,
-  SearchIcon,
   Settings2Icon,
 } from "lucide-react";
 
@@ -145,14 +144,14 @@ export function EmailsView() {
           <div className="md:hidden">
             <SidebarTrigger aria-label={gt`Toggle sidebar`} />
           </div>
-          <button
+          <GlassButton
             type="button"
+            size="sm"
+            icon={<ArrowLeftIcon className="size-3" />}
             onClick={returnToBotWorkspace}
-            className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-2xs font-medium text-foreground"
           >
-            <ArrowLeftIcon className="size-3" />
             <T>Back</T>
-          </button>
+          </GlassButton>
           <MailIcon className="size-4 text-primary" />
           <h1 className="truncate text-sm font-semibold text-foreground">
             <T>Emails</T>
@@ -163,27 +162,24 @@ export function EmailsView() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2 [-webkit-app-region:no-drag]">
-          <button
+          <GlassButton
             type="button"
+            size="sm"
+            icon={<Settings2Icon className="size-3" />}
             onClick={openGmailView}
-            className="buabot-glass-pill flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-2xs font-medium text-foreground"
           >
-            <Settings2Icon className="size-3" />
             <T>Gmail Accounts</T>
-          </button>
-          <button
+          </GlassButton>
+          <GlassButton
             type="button"
-            disabled={syncing}
+            size="sm"
+            variant="filled"
+            loading={syncing}
+            icon={<RefreshCwIcon className="size-3" />}
             onClick={() => void handleSyncReplies()}
-            className="buabot-glass-pill flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-2xs font-semibold text-foreground disabled:opacity-50"
           >
-            {syncing ? (
-              <Loader2Icon className="size-3 animate-spin" />
-            ) : (
-              <RefreshCwIcon className="size-3" />
-            )}
             <T>Sync Replies</T>
-          </button>
+          </GlassButton>
         </div>
       </header>
 
@@ -251,37 +247,27 @@ export function EmailsView() {
 
       {/* Filter & Search Bar */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
-        <div className="flex items-center gap-1 text-2xs">
-          {(
-            [
-              ["all", gt`All`],
-              ["outbound", gt`Sent`],
-              ["inbound", gt`Replies`],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setDirectionFilter(key)}
-              className={cn(
-                "cursor-pointer rounded-full px-2.5 py-1 font-medium transition-colors",
-                directionFilter === key
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="flex min-w-44 max-w-xs flex-1 items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-2.5 py-1">
-          <SearchIcon className="size-3.5 text-muted-foreground" />
-          <input
-            type="text"
+        <SegmentedControl
+          size="sm"
+          value={directionFilter}
+          onValueChange={(next) => {
+            if (next === "all" || next === "outbound" || next === "inbound") {
+              setDirectionFilter(next);
+            }
+          }}
+          items={[
+            { value: "all", label: gt`All` },
+            { value: "outbound", label: gt`Sent` },
+            { value: "inbound", label: gt`Replies` },
+          ]}
+        />
+        <div className="min-w-44 max-w-xs flex-1">
+          <SearchField
+            size="sm"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onValueChange={setSearchQuery}
             placeholder={gt`Search subject, recipient, body...`}
-            className="w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
+            className="w-full"
           />
         </div>
       </div>
