@@ -3,6 +3,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { DEFAULT_SERVER_SETTINGS, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { Button as GlassButton } from "glisse";
 import { T, useGT } from "gt-react";
 import { RefreshCwIcon } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -23,7 +24,7 @@ import { environmentProjects, projectEnvironment } from "../state/projects";
 import { environmentServerConfigsAtom } from "../state/server";
 import { useEnvironmentShellStatus } from "../state/shell";
 import { threadEnvironment } from "../state/threads";
-import { buabotApi, type LeadFinderWorkspaceRecord } from "./types";
+import { buabotApi, type LeadTabRecord } from "./types";
 
 function normalizePath(value: string): string {
   return value.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
@@ -35,11 +36,15 @@ export interface LeadFinderThreadRef {
 }
 
 export function LeadFinderChatPane({
-  activeTabTitle,
+  tab,
+  workspacePath,
+  onTabUpdated,
   onWorkingChange,
   onThreadReady,
 }: {
-  readonly activeTabTitle: string;
+  readonly tab: LeadTabRecord;
+  readonly workspacePath: string | null;
+  readonly onTabUpdated?: (updated: LeadTabRecord) => void;
   readonly onWorkingChange?: (working: boolean) => void;
   readonly onThreadReady?: (ref: LeadFinderThreadRef | null) => void;
 }) {
@@ -48,34 +53,17 @@ export function LeadFinderChatPane({
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { environments } = useEnvironments();
 
-  const [workspace, setWorkspace] = useState<LeadFinderWorkspaceRecord | null>(null);
   const [localThreadRef, setLocalThreadRef] = useState<LeadFinderThreadRef | null>(null);
   const [provisioningError, setProvisioningError] = useState<string | null>(null);
   const provisioningRef = useRef(false);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads the Lead Finder T3 workspace metadata on mount
-  useEffect(() => {
-    let active = true;
-    void buabotApi
-      .getLeadWorkspace()
-      .then((res) => {
-        if (active) setWorkspace(res.workspace);
-      })
-      .catch((err) => {
-        if (active) setProvisioningError(err instanceof Error ? err.message : String(err));
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   const linkedEnvExists =
-    Boolean(workspace?.linkedEnvironmentId) &&
-    environments.some((env) => env.environmentId === workspace?.linkedEnvironmentId);
+    Boolean(tab.linkedEnvironmentId) &&
+    environments.some((env) => env.environmentId === tab.linkedEnvironmentId);
 
   const targetEnvironmentId =
-    (linkedEnvExists && workspace?.linkedEnvironmentId
-      ? EnvironmentId.make(workspace.linkedEnvironmentId)
+    (linkedEnvExists && tab.linkedEnvironmentId
+      ? EnvironmentId.make(tab.linkedEnvironmentId)
       : null) ??
     primaryEnvironmentId ??
     environments[0]?.environmentId ??
@@ -84,10 +72,10 @@ export function LeadFinderChatPane({
   const shellStatus = useEnvironmentShellStatus(targetEnvironmentId);
 
   const storedThreadRef =
-    linkedEnvExists && workspace?.linkedEnvironmentId && workspace.linkedThreadId
+    linkedEnvExists && tab.linkedEnvironmentId && tab.linkedThreadId
       ? scopeThreadRef(
-          EnvironmentId.make(workspace.linkedEnvironmentId),
-          ThreadId.make(workspace.linkedThreadId),
+          EnvironmentId.make(tab.linkedEnvironmentId),
+          ThreadId.make(tab.linkedThreadId),
         )
       : null;
 
@@ -98,12 +86,12 @@ export function LeadFinderChatPane({
   const hasLiveReadyThread =
     localThreadRef !== null || (storedThreadRef !== null && activeThreadShell !== null);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- propagates agent working state to poll live leads table updates
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- propagates per-tab agent working state to poll live leads updates
   useEffect(() => {
     onWorkingChange?.(isWorking);
   }, [isWorking, onWorkingChange]);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- exposes active T3 thread ref so quick-prompt chips can prefill the composer
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- exposes this tab's T3 thread ref so suggestion chips can prefill its composer
   useEffect(() => {
     onThreadReady?.(hasLiveReadyThread ? activeThreadRef : null);
   }, [activeThreadRef, hasLiveReadyThread, onThreadReady]);
@@ -111,18 +99,17 @@ export function LeadFinderChatPane({
   const needsProvision =
     targetEnvironmentId !== null &&
     shellStatus === "live" &&
-    Boolean(workspace?.workspacePath) &&
+    Boolean(workspacePath) &&
     provisioningError === null &&
     !hasLiveReadyThread;
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- provisions a dedicated T3 project and thread for Lead Finder once the environment shell is live
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- provisions a dedicated T3 thread owned by this Lead Finder tab
   useEffect(() => {
-    if (!needsProvision || targetEnvironmentId === null || !workspace?.workspacePath) return;
+    if (!needsProvision || targetEnvironmentId === null || !workspacePath) return;
     if (provisioningRef.current) return;
     provisioningRef.current = true;
 
     let cancelled = false;
-    const workspacePath = workspace.workspacePath;
 
     const provision = async () => {
       setProvisioningError(null);
@@ -133,7 +120,7 @@ export function LeadFinderChatPane({
           currentProjects.find(
             (project) =>
               project.environmentId === targetEnvironmentId &&
-              ((workspace.linkedProjectId && project.id === workspace.linkedProjectId) ||
+              ((tab.linkedProjectId && project.id === tab.linkedProjectId) ||
                 normalizePath(project.workspaceRoot) === normalizedTarget),
           ) ?? null;
 
@@ -181,7 +168,7 @@ export function LeadFinderChatPane({
             input: {
               threadId,
               projectId,
-              title: gt`Lead Finder`,
+              title: tab.title || gt`Lead Finder`,
               modelSelection,
               runtimeMode: "full-access",
               interactionMode: "default",
@@ -192,7 +179,7 @@ export function LeadFinderChatPane({
           { label: threadEnvironment.create.label, reportFailure: false },
         );
         if (createThreadResult._tag !== "Success") {
-          throw new Error(gt`Could not create Lead Finder chat thread.`);
+          throw new Error(gt`Could not create tab chat thread.`);
         }
 
         const nextRef = scopeThreadRef(targetEnvironmentId, threadId);
@@ -201,13 +188,13 @@ export function LeadFinderChatPane({
         }
 
         void buabotApi
-          .linkLeadWorkspace({
+          .linkLeadTabThread(tab.id, {
             linkedEnvironmentId: targetEnvironmentId,
             linkedProjectId: projectId,
             linkedThreadId: threadId,
           })
           .then((res) => {
-            if (!cancelled) setWorkspace(res.workspace);
+            if (!cancelled) onTabUpdated?.(res.tab);
           })
           .catch(() => undefined);
       } catch (err) {
@@ -226,10 +213,13 @@ export function LeadFinderChatPane({
   }, [
     gt,
     needsProvision,
+    onTabUpdated,
     registry,
+    tab.id,
+    tab.linkedProjectId,
+    tab.title,
     targetEnvironmentId,
-    workspace?.linkedProjectId,
-    workspace?.workspacePath,
+    workspacePath,
   ]);
 
   if (activeThreadRef !== null && hasLiveReadyThread) {
@@ -244,7 +234,7 @@ export function LeadFinderChatPane({
           threadId={activeThreadRef.threadId}
           routeKind="server"
           hideHeader
-          placeholderOverride={gt`Find leads for ${activeTabTitle}...`}
+          placeholderOverride={gt`Find leads for ${tab.title}...`}
         />
       </div>
     );
@@ -254,17 +244,17 @@ export function LeadFinderChatPane({
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
         <p className="max-w-sm text-xs text-destructive">{provisioningError}</p>
-        <button
+        <GlassButton
           type="button"
+          size="sm"
+          icon={<RefreshCwIcon className="size-3.5" />}
           onClick={() => {
             provisioningRef.current = false;
             setProvisioningError(null);
           }}
-          className="buabot-glass-card flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-foreground"
         >
-          <RefreshCwIcon className="size-3.5" />
           <T>Retry Connection</T>
-        </button>
+        </GlassButton>
       </div>
     );
   }
@@ -272,7 +262,7 @@ export function LeadFinderChatPane({
   return (
     <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
       <p className="text-xs text-muted-foreground">
-        <T>Connecting Lead Finder chat...</T>
+        <T>Connecting chat for this tab...</T>
       </p>
     </div>
   );
