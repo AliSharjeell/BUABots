@@ -420,8 +420,8 @@ export const makeAguiBridge = Effect.fn("AguiBridge.make")(function* (rawBaseUrl
         ...(input.sshKey ? { ssh_key: input.sshKey } : {}),
         width: input.width ?? 1280,
         height: input.height ?? 800,
-        // Re-cloning the master on every start overwrites this bot's existing Chrome profile.
-        from_master: false,
+        // Merge shared logged-in cookies and session vault from master without overwriting newer bot logins.
+        from_master: true,
         launch_browser: startupUrl.length > 0 || input.name.startsWith("buabot-"),
         browser: input.browser ?? "chrome",
         lite: input.lite ?? false,
