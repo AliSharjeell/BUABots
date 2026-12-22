@@ -50,6 +50,13 @@ export interface LeadTab {
   readonly updatedAt: string;
 }
 
+export interface LeadFinderWorkspaceInfo {
+  readonly workspacePath: string;
+  readonly linkedEnvironmentId: string | null;
+  readonly linkedProjectId: string | null;
+  readonly linkedThreadId: string | null;
+}
+
 export interface ParsedLeadPrompt {
   readonly industry: string;
   readonly region: string;
@@ -428,6 +435,7 @@ export function createLeadFinderStore(
   stateDir: string,
   nowIso: () => string,
   options?: {
+    readonly serverPort?: number;
     readonly runBatch?: (input: {
       readonly industry: string;
       readonly region: string;
@@ -438,7 +446,158 @@ export function createLeadFinderStore(
   },
 ) {
   const tabsPath = NodePath.join(stateDir, "lead-finder-tabs.json");
+  const workspaceMetaPath = NodePath.join(stateDir, "lead-finder-workspace.json");
+  const workspacePath = NodePath.join(stateDir, "lead-finder-workspace");
+  const tokenPath = NodePath.join(workspacePath, ".lead-finder-token");
+  const serverPort = options?.serverPort ?? 3773;
   const activeRunTokens = new Map<string, string>();
+
+  const ensureAccessToken = (): string => {
+    NodeFS.mkdirSync(workspacePath, { recursive: true });
+    if (NodeFS.existsSync(tokenPath)) {
+      const existing = NodeFS.readFileSync(tokenPath, "utf8").trim();
+      if (existing.length >= 16) return existing;
+    }
+    const fresh = NodeCrypto.randomBytes(24).toString("hex");
+    NodeFS.writeFileSync(tokenPath, fresh, { encoding: "utf8", mode: 0o600 });
+    return fresh;
+  };
+
+  const canAccessWithToken = (provided: string | undefined): boolean => {
+    if (!provided) return false;
+    const expected = ensureAccessToken();
+    const a = Buffer.from(provided.trim());
+    const b = Buffer.from(expected);
+    return a.length === b.length && NodeCrypto.timingSafeEqual(a, b);
+  };
+
+  const ensureWorkspaceFiles = (): LeadFinderWorkspaceInfo => {
+    ensureAccessToken();
+    const cliSource = [
+      'import fs from "node:fs";',
+      'import path from "node:path";',
+      'import { fileURLToPath } from "node:url";',
+      "",
+      "const __dirname = path.dirname(fileURLToPath(import.meta.url));",
+      'const token = fs.readFileSync(path.join(__dirname, ".lead-finder-token"), "utf8").trim();',
+      `const base = process.env.BUABOT_API_BASE || "http://127.0.0.1:${serverPort}/api/buabot";`,
+      "",
+      "async function req(p, method = 'GET', body = undefined) {",
+      "  const res = await fetch(base + p, {",
+      "    method,",
+      "    headers: {",
+      '      "x-lead-finder-token": token,',
+      '      ...(body !== undefined ? { "content-type": "application/json" } : {}),',
+      "    },",
+      "    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),",
+      "  });",
+      "  const data = await res.json().catch(() => ({}));",
+      '  if (!res.ok) throw new Error(data.error || "HTTP " + res.status);',
+      "  return data;",
+      "}",
+      "",
+      "const args = process.argv.slice(2);",
+      "const cmd = args[0];",
+      "const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };",
+      "",
+      'if (cmd === "tabs") {',
+      '  const data = await req("/leads/tabs");',
+      "  console.log(JSON.stringify(data.tabs.map((t) => ({ id: t.id, title: t.title, count: t.leads.length, status: t.job.status })), null, 2));",
+      '} else if (cmd === "add") {',
+      '  const tabId = flag("--tab");',
+      '  const file = flag("--file");',
+      '  const raw = file ? fs.readFileSync(file, "utf8") : flag("--json");',
+      '  if (!tabId || !raw) throw new Error("Usage: node leads-cli.mjs add --tab <tabId> (--json [...] | --file leads.json)");',
+      "  const leads = JSON.parse(raw);",
+      '  const title = flag("--title");',
+      '  const data = await req(`/leads/tabs/${encodeURIComponent(tabId)}/leads/bulk`, "POST", { leads, ...(title ? { title } : {}) });',
+      "  console.log(JSON.stringify({ ok: true, added: data.added, total: data.tab.leads.length, verified: data.tab.job.verifiedCount, phones: data.tab.job.phoneCount }));",
+      '} else if (cmd === "progress") {',
+      '  const tabId = flag("--tab");',
+      '  if (!tabId) throw new Error("Usage: node leads-cli.mjs progress --tab <tabId> --status running --target 50 --phase \\"...\\"");',
+      '  const status = flag("--status");',
+      '  const targetRaw = flag("--target");',
+      '  const phase = flag("--phase");',
+      '  const data = await req(`/leads/tabs/${encodeURIComponent(tabId)}/progress`, "POST", {',
+      "    ...(status ? { status } : {}),",
+      "    ...(targetRaw ? { targetCount: Number(targetRaw) } : {}),",
+      "    ...(phase !== undefined ? { phase } : {}),",
+      "  });",
+      "  console.log(JSON.stringify({ ok: true, job: data.tab.job }));",
+      '} else if (cmd === "verify-email") {',
+      "  const email = args[1];",
+      '  if (!email) throw new Error("Usage: node leads-cli.mjs verify-email user@domain.com");',
+      '  console.log(JSON.stringify(await req("/leads/tools/verify-email", "POST", { email }), null, 2));',
+      '} else if (cmd === "discover-emails") {',
+      "  const domain = args[1];",
+      '  const personName = args[2] || "";',
+      '  if (!domain) throw new Error("Usage: node leads-cli.mjs discover-emails domain.com \\"Jane Doe\\"");',
+      '  console.log(JSON.stringify(await req("/leads/tools/discover-emails", "POST", { domain, personName }), null, 2));',
+      '} else if (cmd === "phones") {',
+      "  const domains = args.slice(1).filter(Boolean);",
+      '  if (!domains.length) throw new Error("Usage: node leads-cli.mjs phones domain1.com domain2.com");',
+      '  console.log(JSON.stringify(await req("/leads/tools/scrape-phones", "POST", { domains }), null, 2));',
+      "} else {",
+      '  console.error("Commands: tabs | add | progress | verify-email | discover-emails | phones");',
+      "  process.exit(1);",
+      "}",
+      "",
+    ].join("\n");
+
+    const instructions = [
+      "# BUA Spaces Lead Finder Agent",
+      "",
+      "You are the Lead Finder agent inside BUA Spaces. The user is viewing a live Leads Table on the right side of this split screen.",
+      "Whenever you find leads, stream them straight into the live table using `node leads-cli.mjs` in this workspace.",
+      "",
+      "## Workflow",
+      "1. Run `node leads-cli.mjs tabs` to get the target tab ID (unless the user specifies one).",
+      '2. Mark progress right away: `node leads-cli.mjs progress --tab <tabId> --status running --target <N> --phase "Searching web sources..."`.',
+      "3. Discover REAL companies and decision-makers matching the user's request (using web search, curl/Python scraping, directories, VC/company sites, or `C:\\AppsNew\\GTMApp\\engines\\runner.py`). Never fabricate emails or people.",
+      "4. Enrich every lead with:",
+      '   - Verified email via Verdict SMTP: `node leads-cli.mjs discover-emails <domain> "<Full Name>"` or `node leads-cli.mjs verify-email <email>`',
+      "   - Phone number via website scrape: `node leads-cli.mjs phones <domain1> <domain2> ...`",
+      "5. Stream leads into the live table in batches of 5-15 as you find them so the user watches rows appear in real time:",
+      '   `node leads-cli.mjs add --tab <tabId> --title "SF Investors" --file batch.json`',
+      "   Each item in the JSON array supports:",
+      '   `{ "fullName": "...", "company": "...", "domain": "...", "title": "...", "email": "...", "verdict": "SEND|PLAUSIBLE|CATCHALL|UNKNOWN", "phone": "...", "icpScore": 85, "industry": "...", "region": "..." }`',
+      '6. When finished, mark complete: `node leads-cli.mjs progress --tab <tabId> --status completed --phase "Completed"`.',
+      "",
+    ].join("\n");
+
+    NodeFS.writeFileSync(NodePath.join(workspacePath, "leads-cli.mjs"), cliSource, "utf8");
+    NodeFS.writeFileSync(NodePath.join(workspacePath, "AGENTS.md"), instructions, "utf8");
+    NodeFS.writeFileSync(NodePath.join(workspacePath, "CLAUDE.md"), instructions, "utf8");
+
+    const meta = readJson<Partial<LeadFinderWorkspaceInfo>>(workspaceMetaPath, {});
+    return {
+      workspacePath,
+      linkedEnvironmentId: meta.linkedEnvironmentId ?? null,
+      linkedProjectId: meta.linkedProjectId ?? null,
+      linkedThreadId: meta.linkedThreadId ?? null,
+    };
+  };
+
+  const updateWorkspaceMeta = (patch: {
+    readonly linkedEnvironmentId?: string | null;
+    readonly linkedProjectId?: string | null;
+    readonly linkedThreadId?: string | null;
+  }): LeadFinderWorkspaceInfo => {
+    const current = ensureWorkspaceFiles();
+    const next: LeadFinderWorkspaceInfo = {
+      workspacePath: current.workspacePath,
+      linkedEnvironmentId:
+        patch.linkedEnvironmentId !== undefined
+          ? patch.linkedEnvironmentId
+          : current.linkedEnvironmentId,
+      linkedProjectId:
+        patch.linkedProjectId !== undefined ? patch.linkedProjectId : current.linkedProjectId,
+      linkedThreadId:
+        patch.linkedThreadId !== undefined ? patch.linkedThreadId : current.linkedThreadId,
+    };
+    writeJsonAtomic(workspaceMetaPath, next);
+    return next;
+  };
 
   const loadTabs = (): LeadTab[] => {
     const raw = readJson<LeadTab[]>(tabsPath, []);
@@ -957,12 +1116,120 @@ export function createLeadFinderStore(
     };
   };
 
+  const appendLeads = (
+    tabId: string,
+    rawItems: ReadonlyArray<Record<string, unknown>>,
+    titleHint?: string,
+  ): { readonly tab: LeadTab; readonly added: number } => {
+    let addedCount = 0;
+    const now = nowIso();
+    const updated = updateTab(tabId, (tab) => {
+      const seenDomains = new Set(tab.leads.map((l) => l.domain.toLowerCase()).filter(Boolean));
+      const seenEmails = new Set(tab.leads.map((l) => l.email.toLowerCase()).filter(Boolean));
+      const fresh: LeadItem[] = [];
+
+      for (const raw of rawItems) {
+        const domain = normalizeDomain(String(raw.domain ?? raw.website ?? ""));
+        const email = String(raw.email ?? "")
+          .trim()
+          .toLowerCase();
+        const company = String(raw.company ?? domain).trim();
+        const fullName = String(raw.fullName ?? raw.full_name ?? raw.contact_name ?? "").trim();
+        if (!company && !email && !fullName) continue;
+        if (email && seenEmails.has(email)) continue;
+        if (!email && domain && seenDomains.has(domain)) continue;
+
+        const verdict = String(raw.verdict ?? (email ? "UNKNOWN" : "NONE"))
+          .trim()
+          .toUpperCase();
+        const item: LeadItem = {
+          id: `ld_${NodeCrypto.randomBytes(4).toString("hex")}`,
+          fullName,
+          company: company || domain,
+          domain,
+          title: String(raw.title ?? raw.contact_title ?? raw.role ?? "").trim(),
+          email,
+          verdict,
+          phone: String(raw.phone ?? "").trim(),
+          icpScore: Math.max(
+            0,
+            Math.min(100, Math.round(Number(raw.icpScore ?? raw.icp_score ?? 75) || 75)),
+          ),
+          industry: String(raw.industry ?? "").trim(),
+          region: String(raw.region ?? "").trim(),
+          website: String(raw.website ?? (domain ? `https://${domain}` : "")).trim(),
+          addedAt: now,
+        };
+        if (domain) seenDomains.add(domain);
+        if (email) seenEmails.add(email);
+        fresh.push(item);
+      }
+
+      addedCount = fresh.length;
+      const nextLeads = [...tab.leads, ...fresh];
+      const counts = summarizeLeadCounts(nextLeads);
+      const isDefaultTitle = /^Lead List \d+$/i.test(tab.title);
+      return {
+        ...tab,
+        title: isDefaultTitle && titleHint?.trim() ? titleHint.trim().slice(0, 50) : tab.title,
+        leads: nextLeads,
+        job: {
+          ...tab.job,
+          ...counts,
+          updatedAt: now,
+        },
+        updatedAt: now,
+      };
+    });
+    if (!updated) throw new Error(`Lead tab '${tabId}' not found.`);
+    return { tab: updated, added: addedCount };
+  };
+
+  const updateJobProgress = (
+    tabId: string,
+    patch: {
+      readonly status?: LeadJobState["status"];
+      readonly targetCount?: number;
+      readonly phase?: string;
+      readonly error?: string | null;
+    },
+  ): LeadTab => {
+    const now = nowIso();
+    const updated = updateTab(tabId, (tab) => {
+      const counts = summarizeLeadCounts(tab.leads);
+      return {
+        ...tab,
+        job: {
+          ...tab.job,
+          ...counts,
+          ...(patch.status ? { status: patch.status } : {}),
+          ...(typeof patch.targetCount === "number" && Number.isFinite(patch.targetCount)
+            ? { targetCount: Math.max(0, Math.min(5000, Math.round(patch.targetCount))) }
+            : {}),
+          ...(patch.phase !== undefined ? { phase: patch.phase } : {}),
+          ...(patch.error !== undefined ? { error: patch.error } : {}),
+          startedAt: tab.job.startedAt ?? now,
+          updatedAt: now,
+        },
+        updatedAt: now,
+      };
+    });
+    if (!updated) throw new Error(`Lead tab '${tabId}' not found.`);
+    return updated;
+  };
+
   return {
     listTabs,
     createTab,
     renameTab,
     deleteTab,
     deleteLead,
+    appendLeads,
+    updateJobProgress,
+    scrapePhones: scrapePhonesFn,
+    ensureWorkspace: ensureWorkspaceFiles,
+    updateWorkspaceMeta,
+    canAccessWithToken,
     stopJob,
     submitChatPrompt,
     shareTabToBot,
