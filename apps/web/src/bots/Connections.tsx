@@ -91,7 +91,6 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
     [busy, setBusy] = useState(false),
     [answer, setAnswer] = useState("");
   const id = bot.id;
-  const embedded = bot.desktop.osPlatform === "windows-native";
   const [copied, setCopied] = useState(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follow the server's phone pairing session
   useEffect(() => {
@@ -192,51 +191,45 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
         <BotDevicesPanel bot={bot} />
       ) : form === "settings" ? (
         <>
-          {embedded ? (
-            <p>{gt`OpenBUA runs inside this bot. Use Take Control to sign in. Your personal Chrome stays separate.`}</p>
-          ) : (
-            <>
-              <strong>{gt`Use signed-in Chrome`}</strong>
-              <p className="text-muted-foreground">
-                {gt`Paste the code in OpenBUA Settings → MCP on this computer. Each bot gets a separate window. Passwords and cookies stay in Chrome.`}
-              </p>
-              {code && (
-                <div className="flex gap-2">
-                  <input
-                    className={input}
-                    readOnly
-                    type="password"
-                    autoComplete="off"
-                    aria-label={gt`Pairing code`}
-                    value={code}
-                    onFocus={(e) => e.target.select()}
-                    onClick={(e) => e.currentTarget.select()}
-                  />
-                  <button
-                    className={button}
-                    onClick={() =>
-                      void navigator.clipboard
-                        .writeText(code)
-                        .then(() => setCopied(true))
-                        .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-                    }
-                  >
-                    {copied ? gt`Copied` : gt`Copy`}
-                  </button>
-                </div>
-              )}
-              <div className="flex gap-2">
-                <button className={button} onClick={() => act("pair")}>
-                  {links.personal ? gt`Replace pairing` : gt`Get pairing code`}
-                </button>
-                {links.personal && (
-                  <button className={button} onClick={() => act("disconnect")}>
-                    {gt`Return to mini-desktop`}
-                  </button>
-                )}
-              </div>
-            </>
+          <strong>{gt`Use signed-in Chrome`}</strong>
+          <p className="text-muted-foreground">
+            {gt`Paste the code in OpenBUA Settings → MCP on this computer. Each bot gets a separate window. Passwords and cookies stay in Chrome.`}
+          </p>
+          {code && (
+            <div className="flex gap-2">
+              <input
+                className={input}
+                readOnly
+                type="password"
+                autoComplete="off"
+                aria-label={gt`Pairing code`}
+                value={code}
+                onFocus={(e) => e.target.select()}
+                onClick={(e) => e.currentTarget.select()}
+              />
+              <button
+                className={button}
+                onClick={() =>
+                  void navigator.clipboard
+                    .writeText(code)
+                    .then(() => setCopied(true))
+                    .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+                }
+              >
+                {copied ? gt`Copied` : gt`Copy`}
+              </button>
+            </div>
           )}
+          <div className="flex gap-2">
+            <button className={button} onClick={() => act("pair")}>
+              {links.personal ? gt`Replace pairing` : gt`Get pairing code`}
+            </button>
+            {links.personal && (
+              <button className={button} onClick={() => act("disconnect")}>
+                {gt`Return to mini-desktop`}
+              </button>
+            )}
+          </div>
           <hr />
           <strong>{gt`WhatsApp agent`}</strong>
           <p>
@@ -353,7 +346,7 @@ export function BotComputer({ bot, isResizing }: { bot: BotRecord; isResizing: b
     </fieldset>
   ) : null;
 
-  if (links.personal && !embedded) {
+  if (links.personal) {
     return (
       <div className="flex h-full min-h-0 flex-col">
         <div className="flex items-center justify-between gap-2 overflow-x-auto border-b border-border px-3 py-1.5 text-xs">
