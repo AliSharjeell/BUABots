@@ -35,7 +35,9 @@ describe("gtmBridge", () => {
   it("supports multiple Gmail accounts, strips spaces from app passwords, and rotates on send", async () => {
     const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "buabot-gtm-"));
     tempDirs.push(dir);
-    const gtm = createGtmBridge(dir, () => "2026-12-22T12:00:00.000Z");
+    const gtm = createGtmBridge(dir, () => "2026-12-22T12:00:00.000Z", {
+      seedFromGtmApp: false,
+    });
 
     const first = gtm.addGmailMailbox({
       email: "One@Gmail.com",
