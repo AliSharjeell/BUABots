@@ -111,6 +111,15 @@ if(action==="memory"){
    console.log(JSON.stringify({id,jsonrpc:"2.0",result}));
   }catch(e){console.log(JSON.stringify({id,jsonrpc:"2.0",error:{code:-32000,message:e.message}}))}
  }
+}else if(action==="win"){
+ const [x,y,delta]=words;
+ const input=params==="open"?{app:x,url:y}:params==="switch"?{id:Number(x)}:params==="key"?{key:x}:params==="type"?{text:x==="-"?readFileSync(0,"utf8"):words.join(" ")}:params==="shot"?{height:x==="720"?720:480}:{x:Number(x),y:Number(y),delta:Number(delta)};
+ const result=await call("windows",{...input,op:params||"list"});
+ if(params==="shot"){
+  const path=join(mkdtempSync(join(tmpdir(),"buabot-win-")),"screen.jpg");
+  writeFileSync(path,Buffer.from(result.frame.slice(23),"base64"),{mode:0o600});
+  console.log(path);
+ }else console.log(JSON.stringify(result));
 }else if(action==="state"){
  await inspect(undefined,Number(params||0));
 }else if(action==="find"){

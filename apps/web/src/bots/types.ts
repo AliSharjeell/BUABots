@@ -15,7 +15,12 @@ export interface BotAvatarConfig {
   readonly mood: BotAvatarMood;
 }
 
-export type BotDesktopOs = "linux" | "macos-wsm" | "macos-native" | "windows-wacos";
+export type BotDesktopOs =
+  | "linux"
+  | "macos-wsm"
+  | "macos-native"
+  | "windows-wacos"
+  | "windows-native";
 
 export interface BotMobileDeviceTarget {
   readonly id: string;
