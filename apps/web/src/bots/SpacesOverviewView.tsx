@@ -7,7 +7,6 @@ import { cn, isMacPlatform } from "../lib/utils";
 import { SidebarInset, SidebarTrigger } from "../components/ui/sidebar";
 import { BotAvatarCanvas } from "./BotAvatarCanvas";
 import { useBotStore } from "./botStore";
-import { WindowsPreview } from "./WindowsPreview";
 import type { BotRecord } from "./types";
 
 function buildPaneNovncUrl(rawUrl: string | undefined, port: number | undefined): string | null {
@@ -49,10 +48,7 @@ function SpacePaneCard({ bot, compact }: { readonly bot: BotRecord; readonly com
 
   const desktop = bot.liveDesktop;
   const isRunning = desktop !== null;
-  const isLegacyWindows =
-    (isRunning ? desktop.os_platform : bot.desktop.osPlatform) === "windows-native";
-  const novncUrl =
-    isRunning && !isLegacyWindows ? buildPaneNovncUrl(desktop.novnc_url, desktop.novnc_port) : null;
+  const novncUrl = isRunning ? buildPaneNovncUrl(desktop.novnc_url, desktop.novnc_port) : null;
 
   return (
     <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
@@ -112,9 +108,7 @@ function SpacePaneCard({ bot, compact }: { readonly bot: BotRecord; readonly com
 
       <div className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-black/95">
         {isRunning ? (
-          isLegacyWindows ? (
-            <WindowsPreview key={bot.id} id={bot.id} control={Boolean(desktop.human_needed)} />
-          ) : novncUrl ? (
+          novncUrl ? (
             <iframe
               key={`${bot.id}-${novncUrl}`}
               src={novncUrl}
