@@ -29,6 +29,7 @@ import {
 } from "./BuabotStore.ts";
 import { createGtmBridge } from "./gtmBridge.ts";
 import { parseJsonOrNull } from "./jsonCodec.ts";
+import { createLeadFinderStore } from "./leadFinderStore.ts";
 import { createPasswordVault } from "./passwordVault.ts";
 
 export const BUABOT_ROUTE_PREFIX = "/api/buabot";
@@ -299,12 +300,10 @@ export const layer = Layer.unwrap(
     );
     const store = yield* makeBuabotStore(config.stateDir, config.port);
     const clock = yield* Clock.Clock;
-    const gtm = createGtmBridge(config.stateDir, () =>
-      DateTime.formatIso(DateTime.makeUnsafe(clock.currentTimeMillisUnsafe())),
-    );
-    const passwords = createPasswordVault(config.stateDir, () =>
-      DateTime.formatIso(DateTime.makeUnsafe(clock.currentTimeMillisUnsafe())),
-    );
+    const nowIso = () => DateTime.formatIso(DateTime.makeUnsafe(clock.currentTimeMillisUnsafe()));
+    const gtm = createGtmBridge(config.stateDir, nowIso);
+    const leads = createLeadFinderStore(config.stateDir, nowIso);
+    const passwords = createPasswordVault(config.stateDir, nowIso);
     const auth = yield* EnvironmentAuth;
     const connections = yield* makeConnections();
     const windows = yield* makeWindowsSpaces(config.stateDir);
@@ -496,6 +495,143 @@ export const layer = Layer.unwrap(
           }
         });
         return jsonResponse(removed.body, removed.status);
+      }
+      if (method === "GET" && subPath === "/emails") {
+        const botIdParam = url.searchParams.get("botId")?.trim() || undefined;
+        const dirParam = url.searchParams.get("direction")?.trim();
+        const direction =
+          dirParam === "outbound" || dirParam === "inbound" ? dirParam : ("all" as const);
+        const limitRaw = Number(url.searchParams.get("limit") ?? "200");
+        const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : 200;
+        return jsonResponse({
+          messages: gtm.listMessages({
+            ...(botIdParam ? { botId: botIdParam } : {}),
+            direction,
+            limit,
+          }),
+          accounts: gtm.listPublicMailboxes(),
+        });
+      }
+      if (method === "POST" && subPath === "/emails/sync") {
+        const synced = yield* Effect.promise(async () => {
+          try {
+            return { status: 200, body: await gtm.syncImapReplies() };
+          } catch (err) {
+            return {
+              status: 500,
+              body: { error: err instanceof Error ? err.message : String(err) },
+            };
+          }
+        });
+        return jsonResponse(synced.body, synced.status);
+      }
+      if (method === "GET" && subPath === "/leads/tabs") {
+        return jsonResponse({ tabs: leads.listTabs() });
+      }
+      if (method === "POST" && subPath === "/leads/tabs") {
+        const body = yield* readJsonBody(request);
+        const created = yield* Effect.sync(() =>
+          leads.createTab(typeof body.title === "string" ? body.title : undefined),
+        );
+        return jsonResponse({ tab: created, tabs: leads.listTabs() }, 201);
+      }
+      const leadTabMatch = /^\/leads\/tabs\/([^/]+)(\/.*)?$/.exec(subPath);
+      if (leadTabMatch) {
+        const tabId = decodeURIComponent(leadTabMatch[1]!);
+        const tabRest = leadTabMatch[2] ?? "";
+        if (method === "PATCH" && tabRest === "") {
+          const body = yield* readJsonBody(request);
+          const renamed = yield* Effect.sync(() => {
+            try {
+              return {
+                status: 200,
+                body: { tab: leads.renameTab(tabId, String(body.title ?? "")) },
+              };
+            } catch (err) {
+              return {
+                status: 400,
+                body: { error: err instanceof Error ? err.message : String(err) },
+              };
+            }
+          });
+          return jsonResponse(renamed.body, renamed.status);
+        }
+        if (method === "DELETE" && tabRest === "") {
+          const remaining = yield* Effect.sync(() => leads.deleteTab(tabId));
+          return jsonResponse({ ok: true, tabs: remaining });
+        }
+        if (method === "POST" && tabRest === "/chat") {
+          const body = yield* readJsonBody(request);
+          const started = yield* Effect.sync(() => {
+            try {
+              return {
+                status: 200,
+                body: { tab: leads.submitChatPrompt(tabId, String(body.prompt ?? "")) },
+              };
+            } catch (err) {
+              return {
+                status: 400,
+                body: { error: err instanceof Error ? err.message : String(err) },
+              };
+            }
+          });
+          return jsonResponse(started.body, started.status);
+        }
+        if (method === "POST" && tabRest === "/stop") {
+          const stopped = yield* Effect.sync(() => {
+            try {
+              return { status: 200, body: { tab: leads.stopJob(tabId) } };
+            } catch (err) {
+              return {
+                status: 404,
+                body: { error: err instanceof Error ? err.message : String(err) },
+              };
+            }
+          });
+          return jsonResponse(stopped.body, stopped.status);
+        }
+        const leadItemMatch = /^\/leads\/([^/]+)$/.exec(tabRest);
+        if (method === "DELETE" && leadItemMatch) {
+          const leadId = decodeURIComponent(leadItemMatch[1]!);
+          const updated = yield* Effect.sync(() => {
+            try {
+              return { status: 200, body: { tab: leads.deleteLead(tabId, leadId) } };
+            } catch (err) {
+              return {
+                status: 404,
+                body: { error: err instanceof Error ? err.message : String(err) },
+              };
+            }
+          });
+          return jsonResponse(updated.body, updated.status);
+        }
+        if (method === "POST" && tabRest === "/share") {
+          const body = yield* readJsonBody(request);
+          const targetBotId = typeof body.botId === "string" ? body.botId.trim() : "";
+          const targetBot = targetBotId ? yield* store.get(targetBotId) : null;
+          if (!targetBot || !targetBot.workspacePath) {
+            return jsonResponse({ error: "Select a valid bot to share leads with." }, 404);
+          }
+          const targetWorkspace = targetBot.workspacePath;
+          const shared = yield* Effect.sync(() => {
+            try {
+              return {
+                status: 200,
+                body: leads.shareTabToBot(tabId, {
+                  id: targetBot.id,
+                  name: targetBot.name,
+                  workspacePath: targetWorkspace,
+                }),
+              };
+            } catch (err) {
+              return {
+                status: 400,
+                body: { error: err instanceof Error ? err.message : String(err) },
+              };
+            }
+          });
+          return jsonResponse(shared.body, shared.status);
+        }
       }
       if (method === "GET" && subPath === "/passwords/summary") {
         return jsonResponse(passwords.summary());
@@ -973,6 +1109,8 @@ export const layer = Layer.unwrap(
                     toEmail: String(args.toEmail ?? ""),
                     subject: String(args.subject ?? ""),
                     body: String(args.body ?? ""),
+                    botId: bot.id,
+                    botName: bot.name,
                     ...(args.fromEmail ? { fromEmail: String(args.fromEmail) } : {}),
                     ...(args.inReplyTo ? { inReplyTo: String(args.inReplyTo) } : {}),
                     ...(args.dryRun === true ? { dryRun: true } : {}),
