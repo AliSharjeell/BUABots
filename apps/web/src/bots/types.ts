@@ -374,4 +374,64 @@ export const buabotApi = {
     apiJson<{ readonly ok: boolean; readonly manager?: string }>("/platforms/wsm/launch-manager", {
       method: "POST",
     }),
+
+  openAuthSpace: (input: { readonly url: string; readonly label: string }) =>
+    apiJson<{
+      readonly ok: boolean;
+      readonly sessionName: string;
+      readonly desktop: LiveDesktopSession | null;
+    }>("/auth-space/open", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  closeAuthSpace: () =>
+    apiJson<{ readonly ok: boolean }>("/auth-space/close", {
+      method: "POST",
+    }),
+
+  listGmailAccounts: () =>
+    apiJson<{
+      readonly accounts: ReadonlyArray<{
+        readonly id: string;
+        readonly email: string;
+        readonly displayName: string;
+        readonly authType: "oauth" | "app_password";
+        readonly dailyLimit: number;
+        readonly sentToday: number;
+        readonly remainingToday: number;
+        readonly status: string;
+      }>;
+      readonly hasGoogleOAuth: boolean;
+      readonly clientId: string;
+      readonly redirectUri: string;
+    }>("/gmail/accounts"),
+
+  startGmailOAuth: () =>
+    apiJson<{ readonly url: string; readonly redirectUri: string }>("/gmail/oauth/start"),
+
+  saveGmailOAuthConfig: (input: { readonly clientId: string; readonly clientSecret: string }) =>
+    apiJson<{ readonly ok: boolean; readonly hasGoogleOAuth: boolean }>("/gmail/oauth/config", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  addGmailAppPassword: (input: {
+    readonly email: string;
+    readonly appPassword: string;
+    readonly displayName?: string;
+    readonly dailyLimit?: number;
+  }) =>
+    apiJson<{ readonly ok: boolean; readonly email: string; readonly totalMailboxes: number }>(
+      "/gmail/app-password",
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    ),
+
+  removeGmailAccount: (email: string) =>
+    apiJson<{ readonly ok: boolean }>(`/gmail/accounts/${encodeURIComponent(email)}`, {
+      method: "DELETE",
+    }),
 };

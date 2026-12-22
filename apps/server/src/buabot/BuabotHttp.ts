@@ -332,6 +332,167 @@ export const layer = Layer.unwrap(
       if (method === "GET" && subPath === "/agui/health") {
         return jsonResponse(yield* agui.health());
       }
+
+      const AUTH_SPACE_SESSION = "buabot-auth-space";
+      if (method === "GET" && subPath === "/auth-space") {
+        const desktop = yield* agui.getGui(AUTH_SPACE_SESSION);
+        return jsonResponse({
+          running: desktop !== null,
+          sessionName: AUTH_SPACE_SESSION,
+          desktop,
+        });
+      }
+      if (method === "POST" && subPath === "/auth-space/open") {
+        const body = yield* readJsonBody(request);
+        const targetUrl = typeof body.url === "string" ? body.url.trim() : "";
+        const label = typeof body.label === "string" ? body.label.trim() : "service";
+        let desktop = yield* agui.getGui(AUTH_SPACE_SESSION);
+        if (!desktop) {
+          const spawned = yield* agui.spawnGui({
+            name: AUTH_SPACE_SESSION,
+            agentId: "buabot-auth-space",
+            osPlatform: "linux",
+            width: 1280,
+            height: 800,
+            url: targetUrl,
+            browser: "chrome",
+            lite: false,
+          });
+          if (!spawned.ok) {
+            return jsonResponse({ ok: false, error: spawned.error }, spawned.status);
+          }
+          desktop = spawned.data?.gui ?? null;
+        } else if (targetUrl) {
+          yield* agui.openInGui(AUTH_SPACE_SESSION, { url: targetUrl });
+        }
+        yield* agui.needHuman(AUTH_SPACE_SESSION, `Sign in to ${label}`);
+        const latest = (yield* agui.getGui(AUTH_SPACE_SESSION)) ?? desktop;
+        return jsonResponse({ ok: true, sessionName: AUTH_SPACE_SESSION, desktop: latest });
+      }
+      if (method === "POST" && subPath === "/auth-space/close") {
+        const currentAuth = yield* agui.getGui(AUTH_SPACE_SESSION);
+        if (currentAuth) {
+          yield* agui.resumeHuman(AUTH_SPACE_SESSION);
+          yield* agui.stopGui(AUTH_SPACE_SESSION);
+        }
+        return jsonResponse({ ok: true });
+      }
+
+      const gmailRedirectUri = `${url.origin}${BUABOT_ROUTE_PREFIX}/gmail/oauth/callback`;
+      if (method === "GET" && subPath === "/gmail/accounts") {
+        const oauthStatus = gtm.getGoogleOAuthStatus();
+        return jsonResponse({
+          accounts: gtm.listPublicMailboxes(),
+          hasGoogleOAuth: oauthStatus.hasGoogleOAuth,
+          clientId: oauthStatus.clientId,
+          redirectUri: gmailRedirectUri,
+        });
+      }
+      if (method === "POST" && subPath === "/gmail/oauth/config") {
+        const body = yield* readJsonBody(request);
+        const saved = yield* Effect.sync(() => {
+          try {
+            return {
+              status: 200,
+              body: gtm.saveGoogleOAuthConfig(
+                String(body.clientId ?? ""),
+                String(body.clientSecret ?? ""),
+              ),
+            };
+          } catch (err) {
+            return {
+              status: 400,
+              body: { error: err instanceof Error ? err.message : String(err) },
+            };
+          }
+        });
+        return jsonResponse(saved.body, saved.status);
+      }
+      if (method === "GET" && subPath === "/gmail/oauth/start") {
+        const started = yield* Effect.sync(() => {
+          try {
+            return { status: 200, body: gtm.buildGoogleOAuthUrl(gmailRedirectUri) };
+          } catch (err) {
+            return {
+              status: 400,
+              body: {
+                error: err instanceof Error ? err.message : String(err),
+                redirectUri: gmailRedirectUri,
+              },
+            };
+          }
+        });
+        return jsonResponse(started.body, started.status);
+      }
+      if (method === "GET" && subPath === "/gmail/oauth/callback") {
+        const code = url.searchParams.get("code") ?? "";
+        const errParam = url.searchParams.get("error") ?? "";
+        if (errParam || !code) {
+          return HttpServerResponse.text(
+            `<!doctype html><html><body style="background:#09090b;color:#f4f4f5;font-family:Inter,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0"><div style="text-align:center;border:1px solid #27272a;padding:28px 36px;border-radius:16px;background:#111214"><h2>Google Sign-In Cancelled</h2><p style="color:#a1a1aa">${errParam || "Missing authorization code."}</p></div></body></html>`,
+            { status: 400, contentType: "text/html; charset=utf-8" },
+          );
+        }
+        const completed = yield* Effect.promise(async () => {
+          try {
+            return {
+              ok: true as const,
+              data: await gtm.completeGoogleOAuthCallback(code, gmailRedirectUri),
+            };
+          } catch (err) {
+            return { ok: false as const, error: err instanceof Error ? err.message : String(err) };
+          }
+        });
+        if (!completed.ok) {
+          return HttpServerResponse.text(
+            `<!doctype html><html><body style="background:#09090b;color:#f4f4f5;font-family:Inter,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0"><div style="text-align:center;border:1px solid #27272a;padding:28px 36px;border-radius:16px;background:#111214"><h2>Google OAuth Error</h2><pre style="color:#f87171">${completed.error}</pre></div></body></html>`,
+            { status: 500, contentType: "text/html; charset=utf-8" },
+          );
+        }
+        return HttpServerResponse.text(
+          `<!doctype html><html><body style="background:#09090b;color:#f4f4f5;font-family:Inter,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0"><div style="text-align:center;border:1px solid #27272a;padding:32px 40px;border-radius:16px;background:#111214"><h2 style="margin:0 0 8px">Connected ${completed.data.email}</h2><p style="color:#a1a1aa;margin:0;font-size:14px">Gmail OAuth 2.0 is active in BUA Spaces. You can close this tab.</p><script>setTimeout(()=>window.close(),1600)</script></div></body></html>`,
+          { status: 200, contentType: "text/html; charset=utf-8" },
+        );
+      }
+      if (method === "POST" && subPath === "/gmail/app-password") {
+        const body = yield* readJsonBody(request);
+        const added = yield* Effect.sync(() => {
+          try {
+            return {
+              status: 200,
+              body: gtm.addGmailMailbox({
+                email: String(body.email ?? ""),
+                appPassword: String(body.appPassword ?? ""),
+                ...(typeof body.displayName === "string" ? { displayName: body.displayName } : {}),
+                ...(typeof body.dailyLimit === "number" ? { dailyLimit: body.dailyLimit } : {}),
+              }),
+            };
+          } catch (err) {
+            return {
+              status: 400,
+              body: { error: err instanceof Error ? err.message : String(err) },
+            };
+          }
+        });
+        return jsonResponse(added.body, added.status);
+      }
+      const gmailRemoveMatch = /^\/gmail\/accounts\/([^/]+)$/.exec(subPath);
+      if (gmailRemoveMatch && method === "DELETE") {
+        const removed = yield* Effect.sync(() => {
+          try {
+            return {
+              status: 200,
+              body: gtm.removeMailbox(decodeURIComponent(gmailRemoveMatch[1]!)),
+            };
+          } catch (err) {
+            return {
+              status: 404,
+              body: { error: err instanceof Error ? err.message : String(err) },
+            };
+          }
+        });
+        return jsonResponse(removed.body, removed.status);
+      }
       if (method === "GET" && subPath === "/platforms") {
         const res = yield* agui.listPlatforms();
         return jsonResponse(
@@ -1276,7 +1437,7 @@ export const layer = Layer.unwrap(
       if (rest === "/desktop/need-human" && method === "POST") {
         const body = yield* readJsonBody(request);
         const reason =
-          typeof body.reason === "string" ? body.reason : "Human control requested from BUA Bots";
+          typeof body.reason === "string" ? body.reason : "Human control requested from BUA Spaces";
         const res = yield* agui.needHuman(bot.desktop.sessionName, reason);
         if (res.ok) yield* store.update(botId, { status: "waiting" });
         return jsonResponse(
