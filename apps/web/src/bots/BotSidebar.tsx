@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
+import { Button as GlassButton, Glass, SearchField } from "glisse";
 import { T, useGT } from "gt-react";
 import {
   KeyRoundIcon,
@@ -7,7 +8,6 @@ import {
   MailIcon,
   PencilIcon,
   PlusIcon,
-  SearchIcon,
   Trash2Icon,
   UsersIcon,
 } from "lucide-react";
@@ -110,7 +110,7 @@ export function BotSidebar() {
     <div className="flex h-full min-h-0 flex-col">
       <SidebarChromeHeader isElectron={isElectron} />
 
-      <div className="flex flex-col gap-1.5 px-2.5 pb-2">
+      <div className="flex flex-col gap-0.5 px-2.5 pb-2">
         <button
           type="button"
           data-active={mainPanelMode === "spaces" ? "true" : "false"}
@@ -119,7 +119,7 @@ export function BotSidebar() {
             if (isMobile) setOpenMobile(false);
             if (pathname !== "/") void navigate({ to: "/" });
           }}
-          className="buabot-glass-card flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-sidebar-foreground transition-colors"
+          className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-sidebar-foreground/85 transition-colors hover:bg-white/8 hover:text-sidebar-foreground data-[active=true]:bg-white/12 data-[active=true]:font-semibold data-[active=true]:text-sidebar-foreground"
         >
           <span className="flex items-center gap-2">
             <LayoutGridIcon className="size-3.5" />
@@ -138,7 +138,7 @@ export function BotSidebar() {
             if (isMobile) setOpenMobile(false);
             if (pathname !== "/") void navigate({ to: "/" });
           }}
-          className="buabot-glass-card flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-sidebar-foreground transition-colors"
+          className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-sidebar-foreground/85 transition-colors hover:bg-white/8 hover:text-sidebar-foreground data-[active=true]:bg-white/12 data-[active=true]:font-semibold data-[active=true]:text-sidebar-foreground"
         >
           <UsersIcon className="size-3.5 shrink-0" />
           <T>Lead Finder</T>
@@ -152,7 +152,7 @@ export function BotSidebar() {
             if (isMobile) setOpenMobile(false);
             if (pathname !== "/") void navigate({ to: "/" });
           }}
-          className="buabot-glass-card flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-sidebar-foreground transition-colors"
+          className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-sidebar-foreground/85 transition-colors hover:bg-white/8 hover:text-sidebar-foreground data-[active=true]:bg-white/12 data-[active=true]:font-semibold data-[active=true]:text-sidebar-foreground"
         >
           <MailIcon className="size-3.5 shrink-0" />
           <T>Emails</T>
@@ -162,31 +162,29 @@ export function BotSidebar() {
       <ServiceLoginTiles />
 
       <div className="flex items-center gap-1.5 px-2.5 pb-2">
-        <div className="buabot-glass-card flex min-w-0 flex-1 items-center gap-2 rounded-full px-3 py-1.5">
-          <SearchIcon className="size-3.5 shrink-0 text-sidebar-muted-foreground" />
-          <input
-            type="text"
+        <div className="min-w-0 flex-1">
+          <SearchField
+            size="sm"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onValueChange={setQuery}
             placeholder={gt`Search`}
-            className="w-full bg-transparent text-xs text-sidebar-foreground outline-none placeholder:text-sidebar-muted-foreground"
+            className="w-full"
           />
         </div>
 
-        <button
+        <GlassButton
           type="button"
+          size="sm"
           disabled={quickCreating}
+          aria-label={gt`New Space`}
+          icon={<PlusIcon className="size-3.5" />}
           onClick={() => {
             void quickCreateBot().then(() => {
               if (isMobile) setOpenMobile(false);
               if (pathname !== "/") void navigate({ to: "/" });
             });
           }}
-          aria-label={gt`New Space`}
-          className="buabot-glass-card flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-sidebar-foreground transition-colors disabled:opacity-50"
-        >
-          <PlusIcon className="size-4" />
-        </button>
+        />
       </div>
 
       <SidebarContent className="min-h-0 flex-1 overflow-y-auto">
@@ -205,15 +203,12 @@ export function BotSidebar() {
                 const active =
                   pathname === "/" && mainPanelMode === "bot" && selectedBotId === bot.id;
                 const isRunning = bot.liveDesktop !== null;
-                return (
+                const rowContent = (
                   <div
-                    key={bot.id}
                     data-active={active ? "true" : "false"}
                     className={cn(
                       "group relative flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 transition-all",
-                      active
-                        ? "buabot-glass-card"
-                        : "border border-transparent bg-transparent hover:bg-white/6",
+                      active ? "" : "border border-transparent bg-transparent hover:bg-white/6",
                     )}
                     onClick={() => handleSelectBot(bot.id)}
                     onKeyDown={(event) => {
@@ -280,6 +275,13 @@ export function BotSidebar() {
                     </div>
                   </div>
                 );
+                return active ? (
+                  <Glass key={bot.id} variant="regular" style={{ borderRadius: 12 }}>
+                    {rowContent}
+                  </Glass>
+                ) : (
+                  <div key={bot.id}>{rowContent}</div>
+                );
               })}
             </div>
           )}
@@ -294,15 +296,16 @@ export function BotSidebar() {
           onChange={(event) => void handleCsvChange(event)}
           className="hidden"
         />
-        <button
+        <GlassButton
           type="button"
-          disabled={importingCsv}
+          size="sm"
+          loading={importingCsv}
+          icon={<KeyRoundIcon className="size-3.5" />}
           onClick={() => fileInputRef.current?.click()}
-          className="buabot-glass-card flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2 text-2xs font-medium text-sidebar-foreground transition-colors disabled:opacity-50"
+          className="w-full justify-center"
         >
-          <KeyRoundIcon className="size-3.5 shrink-0" />
-          <span>{importingCsv ? gt`Importing...` : gt`Import Passwords CSV`}</span>
-        </button>
+          {importingCsv ? gt`Importing...` : gt`Import Passwords CSV`}
+        </GlassButton>
         {importNotice ? (
           <p className="mt-1 truncate px-1 text-center text-3xs text-sidebar-muted-foreground">
             {importNotice}
