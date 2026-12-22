@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Glass } from "glisse";
 import { T, useGT } from "gt-react";
-import { BotIcon, Columns2Icon, MessageSquareIcon, MonitorIcon, PlusIcon } from "lucide-react";
+import {
+  BotIcon,
+  CheckIcon,
+  Columns2Icon,
+  MessageSquareIcon,
+  MonitorIcon,
+  PlusIcon,
+} from "lucide-react";
 
 import { isElectron } from "../env";
 import { cn, isMacPlatform } from "../lib/utils";
@@ -34,9 +41,12 @@ export function BotWorkspaceView() {
   const selectedBotId = useBotStore((s) => s.selectedBotId);
   const initialized = useBotStore((s) => s.initialized);
   const refreshBots = useBotStore((s) => s.refreshBots);
-  const openCreator = useBotStore((s) => s.openCreator);
+  const quickCreateBot = useBotStore((s) => s.quickCreateBot);
+  const layout = useBotStore((s) => s.workspaceLayout);
+  const setLayout = useBotStore((s) => s.setWorkspaceLayout);
+  const serviceLogin = useBotStore((s) => s.serviceLogin);
+  const finishServiceLogin = useBotStore((s) => s.finishServiceLogin);
 
-  const [layout, setLayout] = useState<"chat" | "split" | "desktop">("split");
   const [agentWorking, setAgentWorking] = useState(false);
   const [desktopWidthPct, setDesktopWidthPct] = useState<number>(() =>
     typeof window !== "undefined" ? readStoredDesktopWidthPct() : DEFAULT_DESKTOP_WIDTH_PCT,
@@ -136,7 +146,7 @@ export function BotWorkspaceView() {
           >
             <button
               type="button"
-              onClick={() => openCreator(null)}
+              onClick={() => void quickCreateBot()}
               className="buabot-glass-pill flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium text-foreground"
             >
               <PlusIcon className="size-4" />
@@ -234,6 +244,26 @@ export function BotWorkspaceView() {
           </div>
         </div>
       </header>
+
+      {/* Quick Service Sign-In Banner when opened from a sidebar service icon */}
+      {serviceLogin && layout === "desktop" ? (
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-2 text-xs">
+          <div className="flex min-w-0 items-center gap-2 text-muted-foreground">
+            <span className="size-2 shrink-0 rounded-full bg-success" />
+            <span className="truncate">
+              {gt`Sign in to ${serviceLogin.label} inside WSL Spaces. Your session automatically syncs to every bot.`}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void finishServiceLogin()}
+            className="buabot-glass-pill flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-2xs font-medium text-foreground"
+          >
+            <CheckIcon className="size-3.5 text-success" />
+            <T>Done & Sync</T>
+          </button>
+        </div>
+      ) : null}
 
       {/* Main Split Body: Real T3 Provider ChatView + Resizable Live Mini-Desktop Preview */}
       <div

@@ -8,6 +8,7 @@ import { cn } from "../lib/utils";
 import { SidebarChromeFooter, SidebarChromeHeader } from "../components/sidebar/SidebarChrome";
 import { SidebarContent, useSidebarMobile } from "../components/ui/sidebar";
 import { BotAvatarCanvas } from "./BotAvatarCanvas";
+import { ServiceLoginTiles } from "./ServiceLoginTiles";
 import { useBotStore } from "./botStore";
 
 export function BotSidebar() {
@@ -22,6 +23,8 @@ export function BotSidebar() {
   const refreshBots = useBotStore((s) => s.refreshBots);
   const selectBot = useBotStore((s) => s.selectBot);
   const openCreator = useBotStore((s) => s.openCreator);
+  const quickCreateBot = useBotStore((s) => s.quickCreateBot);
+  const quickCreating = useBotStore((s) => s.quickCreating);
   const deleteBot = useBotStore((s) => s.deleteBot);
 
   const [query, setQuery] = useState("");
@@ -82,13 +85,21 @@ export function BotSidebar() {
 
         <button
           type="button"
-          onClick={() => openCreator(null)}
+          disabled={quickCreating}
+          onClick={() => {
+            void quickCreateBot().then(() => {
+              if (isMobile) setOpenMobile(false);
+              if (pathname !== "/") void navigate({ to: "/" });
+            });
+          }}
           aria-label={gt`New Bot`}
-          className="buabot-glass-card flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-sidebar-foreground transition-colors"
+          className="buabot-glass-card flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-sidebar-foreground transition-colors disabled:opacity-50"
         >
           <PlusIcon className="size-4" />
         </button>
       </div>
+
+      <ServiceLoginTiles />
 
       <SidebarContent className="min-h-0 flex-1 overflow-y-auto">
         <div className="px-2.5 py-1">
