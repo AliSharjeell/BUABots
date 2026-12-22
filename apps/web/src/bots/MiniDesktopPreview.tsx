@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Glass } from "glisse";
 import { T, useGT } from "gt-react";
-import { HandIcon, MonitorIcon, PlayIcon, SquareIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  GlobeIcon,
+  HandIcon,
+  MonitorIcon,
+  PlayIcon,
+  SquareIcon,
+} from "lucide-react";
 
 import { cn } from "../lib/utils";
 import { BotAvatarCanvas } from "./BotAvatarCanvas";
@@ -46,8 +53,8 @@ export function MiniDesktopPreview({
   readonly headerDrawer?: ReactNode;
 }) {
   const gt = useGT();
-  const startDesktop = useBotStore((s) => s.startDesktop);
   const stopDesktop = useBotStore((s) => s.stopDesktop);
+  const switchBotRuntimeMode = useBotStore((s) => s.switchBotRuntimeMode);
   const refreshBotDesktop = useBotStore((s) => s.refreshBotDesktop);
   const resources = useBotStore((s) => s.resources);
   const busy = useBotStore((s) => Boolean(s.desktopBusyBotIds[bot.id]));
@@ -58,6 +65,7 @@ export function MiniDesktopPreview({
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [liveHudAction, setLiveHudAction] = useState<string | null>(null);
   const [desktopError, setDesktopError] = useState<string | null>(null);
+  const [startMenuOpen, setStartMenuOpen] = useState(false);
   const [frameTick, setFrameTick] = useState(0);
 
   const desktop = bot.liveDesktop;
@@ -240,10 +248,11 @@ export function MiniDesktopPreview({
     }, 2800);
   };
 
-  const handleStartDesktop = async () => {
+  const handleStartMode = async (mode: "windows-native" | "linux") => {
+    setStartMenuOpen(false);
     setDesktopError(null);
     try {
-      await startDesktop(bot.id);
+      await switchBotRuntimeMode(bot.id, mode, true);
     } catch (error) {
       setDesktopError(error instanceof Error ? error.message : String(error));
     }
@@ -275,8 +284,8 @@ export function MiniDesktopPreview({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
-      {/* Unified Single-Row Desktop Header: session info + Workflows/Devices/Connections + Start/Take Control/Stop */}
-      <div className="flex items-center justify-between gap-2 overflow-x-auto border-b border-border px-3 py-1.5">
+      {/* Unified Single-Row Display Header */}
+      <div className="relative z-20 flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
         <div className="flex min-w-0 items-center gap-1.5">
           <span
             className={`size-2 shrink-0 rounded-full ${
@@ -330,22 +339,59 @@ export function MiniDesktopPreview({
               </button>
             </>
           ) : (
-            <Glass
-              variant="regular"
-              interactive
-              className="rounded-full"
-              style={{ borderRadius: 999 }}
-            >
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleStartDesktop()}
-                className="buabot-glass-pill flex items-center gap-1 rounded-full px-2.5 py-1 text-2xs font-medium text-foreground disabled:opacity-50"
+            <div className="relative">
+              <Glass
+                variant="regular"
+                interactive
+                className="rounded-full"
+                style={{ borderRadius: 999 }}
               >
-                <PlayIcon className="size-3" />
-                {busy ? <T>Booting...</T> : <T>Start</T>}
-              </button>
-            </Glass>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setStartMenuOpen((open) => !open)}
+                  className="buabot-glass-pill flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-2xs font-medium text-foreground disabled:opacity-50"
+                >
+                  <PlayIcon className="size-3" />
+                  {busy ? <T>Booting...</T> : <T>Start</T>}
+                  <ChevronDownIcon className="size-3 opacity-75" />
+                </button>
+              </Glass>
+              {startMenuOpen ? (
+                <div className="absolute top-full right-0 z-50 mt-1.5 w-48 overflow-hidden rounded-xl border border-border bg-popover p-1 shadow-xl">
+                  <button
+                    type="button"
+                    onClick={() => void handleStartMode("windows-native")}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors hover:bg-muted"
+                  >
+                    <GlobeIcon className="size-3.5 shrink-0 text-primary" />
+                    <div className="min-w-0">
+                      <div className="font-medium text-foreground">
+                        <T>Browser</T>
+                      </div>
+                      <div className="text-3xs text-muted-foreground">
+                        <T>Fast Chrome with shared logins</T>
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleStartMode("linux")}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors hover:bg-muted"
+                  >
+                    <MonitorIcon className="size-3.5 shrink-0 text-primary" />
+                    <div className="min-w-0">
+                      <div className="font-medium text-foreground">
+                        <T>Desktop</T>
+                      </div>
+                      <div className="text-3xs text-muted-foreground">
+                        <T>Full isolated WSL mini-desktop</T>
+                      </div>
+                    </div>
+                  </button>
+                </div>
+              ) : null}
+            </div>
           )}
         </div>
       </div>
