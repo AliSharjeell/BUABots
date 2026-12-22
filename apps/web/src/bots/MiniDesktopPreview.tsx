@@ -7,7 +7,8 @@ import { cn } from "../lib/utils";
 import { BotAvatarCanvas } from "./BotAvatarCanvas";
 import { useBotStore } from "./botStore";
 import { MiniDesktopCursorController } from "./miniDesktopCursor";
-import { apiJson, buabotApi, buabotApiUrl, type BotRecord } from "./types";
+import { WindowsPreview } from "./WindowsPreview";
+import { buabotApi, buabotApiUrl, type BotRecord } from "./types";
 
 function buildLiveNovncUrl(rawUrl: string | undefined, port: number | undefined): string | null {
   const base = rawUrl?.trim() || (port ? `http://127.0.0.1:${port}/vnc.html` : null);
@@ -31,72 +32,6 @@ function buildLiveNovncUrl(rawUrl: string | undefined, port: number | undefined)
   } catch {
     return base;
   }
-}
-
-function WindowsPreview({ id }: { id: string }) {
-  type Frame = {
-    frame: string;
-    width: number;
-    height: number;
-    pointer?: { x: number; y: number } | null;
-  };
-  const [frame, setFrame] = useState<Frame>();
-  const [error, setError] = useState("");
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- request window-only JPEGs while this bot is visible
-  useEffect(() => {
-    const controller = new AbortController();
-    let timer: number;
-    async function refresh() {
-      if (!document.hidden) {
-        try {
-          const result = await apiJson<{ value: Frame }>(
-            `/bots/${encodeURIComponent(id)}/desktop/preview`,
-            { method: "POST", body: "{}", signal: controller.signal },
-          );
-          setFrame(result.value);
-          setError("");
-        } catch (e) {
-          if (!controller.signal.aborted) {
-            setFrame(undefined);
-            setError(String(e));
-          }
-        }
-      }
-      if (!controller.signal.aborted) timer = window.setTimeout(refresh, 800);
-    }
-    void refresh();
-    return () => {
-      controller.abort();
-      window.clearTimeout(timer);
-    };
-  }, [id]);
-  return frame ? (
-    <div
-      className="relative"
-      style={{
-        width: `min(100cqw, calc(100cqh * ${frame.width}/${frame.height}))`,
-        aspectRatio: frame.width / frame.height,
-      }}
-    >
-      <img className="size-full object-contain" alt="Windows" src={frame.frame} />
-      {frame.pointer && (
-        <svg
-          aria-hidden="true"
-          className="pointer-events-none absolute size-5 drop-shadow-md motion-safe:transition-[left,top] motion-safe:duration-150"
-          style={{ left: frame.pointer.x * 100 + "%", top: frame.pointer.y * 100 + "%" }}
-          viewBox="0 0 20 20"
-        >
-          <path
-            d="M1 1L5 17L9 11L16 10Z"
-            fill="var(--color-info)"
-            stroke="var(--color-background)"
-          />
-        </svg>
-      )}
-    </div>
-  ) : (
-    <span className="text-xs text-muted-foreground">{error || "…"}</span>
-  );
 }
 
 export function MiniDesktopPreview({
@@ -133,7 +68,7 @@ export function MiniDesktopPreview({
       : osPlatform === "macos-native"
         ? "macOS"
         : osPlatform === "windows-native"
-          ? "Windows"
+          ? "Bot browser"
           : osPlatform === "windows-wacos"
             ? "WacOS"
             : "Linux";
@@ -405,13 +340,7 @@ export function MiniDesktopPreview({
       >
         {isRunning ? (
           osPlatform === "windows-native" ? (
-            desktop.human_needed ? (
-              <span className="text-xs text-muted-foreground">
-                <T>Preview paused while you have control</T>
-              </span>
-            ) : (
-              <WindowsPreview key={bot.id} id={bot.id} />
-            )
+            <WindowsPreview key={bot.id} id={bot.id} control={!!desktop.human_needed} />
           ) : novncUrl ? (
             <iframe
               key={`${bot.id}-${novncUrl}`}
