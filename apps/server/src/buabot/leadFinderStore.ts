@@ -17,6 +17,8 @@ export interface LeadItem {
   readonly industry: string;
   readonly region: string;
   readonly website: string;
+  readonly profileUrl: string;
+  readonly about: string;
   readonly addedAt: string;
 }
 
@@ -43,6 +45,9 @@ export interface LeadTab {
   readonly id: string;
   readonly title: string;
   readonly query: string;
+  readonly linkedEnvironmentId?: string | null;
+  readonly linkedProjectId?: string | null;
+  readonly linkedThreadId?: string | null;
   readonly messages: ReadonlyArray<LeadChatMessage>;
   readonly leads: ReadonlyArray<LeadItem>;
   readonly job: LeadJobState;
@@ -189,6 +194,8 @@ export function buildCsvFromLeads(leads: ReadonlyArray<LeadItem>): string {
     "Email",
     "Email Verdict",
     "Phone",
+    "Profile URL",
+    "About / Why Chosen",
     "ICP Score",
     "Industry",
     "Region",
@@ -205,6 +212,8 @@ export function buildCsvFromLeads(leads: ReadonlyArray<LeadItem>): string {
         lead.email,
         lead.verdict,
         lead.phone,
+        lead.profileUrl,
+        lead.about,
         lead.icpScore,
         lead.industry,
         lead.region,
@@ -431,6 +440,24 @@ function normalizeDomain(raw: string): string {
     .split("/")[0]!;
 }
 
+export function extractVerdictString(rawVerdict: unknown, hasEmail: boolean): string {
+  if (rawVerdict && typeof rawVerdict === "object") {
+    const obj = rawVerdict as Record<string, unknown>;
+    const nested = obj.verdict ?? obj.status ?? obj.result ?? obj.best_verdict;
+    if (nested && nested !== rawVerdict) {
+      return extractVerdictString(nested, hasEmail);
+    }
+    return hasEmail ? "UNKNOWN" : "NONE";
+  }
+  const text = String(rawVerdict ?? "")
+    .trim()
+    .toUpperCase();
+  if (!text || text === "[OBJECT OBJECT]" || text === "UNDEFINED" || text === "NULL") {
+    return hasEmail ? "UNKNOWN" : "NONE";
+  }
+  return text;
+}
+
 export function createLeadFinderStore(
   stateDir: string,
   nowIso: () => string,
@@ -555,12 +582,14 @@ export function createLeadFinderStore(
       '2. Mark progress right away: `node leads-cli.mjs progress --tab <tabId> --status running --target <N> --phase "Searching web sources..."`.',
       "3. Discover REAL companies and decision-makers matching the user's request (using web search, curl/Python scraping, directories, VC/company sites, or `C:\\AppsNew\\GTMApp\\engines\\runner.py`). Never fabricate emails or people.",
       "4. Enrich every lead with:",
-      '   - Verified email via Verdict SMTP: `node leads-cli.mjs discover-emails <domain> "<Full Name>"` or `node leads-cli.mjs verify-email <email>`',
+      '   - Verified email via Verdict SMTP: `node leads-cli.mjs discover-emails <domain> "<Full Name>"` or `node leads-cli.mjs verify-email <email>` (pass the string verdict like `"SEND"`, `"PLAUSIBLE"`, `"CATCHALL"`, `"RISKY"`, `"UNKNOWN"`, never a nested object)',
       "   - Phone number via website scrape: `node leads-cli.mjs phones <domain1> <domain2> ...`",
+      "   - Profile link (`profileUrl`): LinkedIn, X, Crunchbase, or official firm/team bio URL",
+      "   - About / why chosen (`about`): concise 1-2 sentence summary explaining who they are and WHY they fit the user's request",
       "5. Stream leads into the live table in batches of 5-15 as you find them so the user watches rows appear in real time:",
       '   `node leads-cli.mjs add --tab <tabId> --title "SF Investors" --file batch.json`',
       "   Each item in the JSON array supports:",
-      '   `{ "fullName": "...", "company": "...", "domain": "...", "title": "...", "email": "...", "verdict": "SEND|PLAUSIBLE|CATCHALL|UNKNOWN", "phone": "...", "icpScore": 85, "industry": "...", "region": "..." }`',
+      '   `{ "fullName": "...", "company": "...", "domain": "...", "title": "...", "email": "...", "verdict": "SEND|PLAUSIBLE|CATCHALL|RISKY|UNKNOWN", "phone": "...", "profileUrl": "https://linkedin.com/in/...", "about": "Partner focusing on seed AI/dev-tools in SF; led ...", "icpScore": 85, "industry": "...", "region": "..." }`',
       '6. When finished, mark complete: `node leads-cli.mjs progress --tab <tabId> --status completed --phase "Completed"`.',
       "",
     ].join("\n");
@@ -617,18 +646,31 @@ export function createLeadFinderStore(
       return [initial];
     }
     return raw.map((tab) => {
+      const normalizedLeads = (tab.leads ?? []).map((lead) => ({
+        ...lead,
+        verdict: extractVerdictString(lead.verdict, Boolean(lead.email)),
+        profileUrl: lead.profileUrl ?? "",
+        about: lead.about ?? "",
+      }));
       const isLive = activeRunTokens.has(tab.id);
-      if (tab.job.status === "running" && !isLive) {
+      const baseTab: LeadTab = {
+        ...tab,
+        linkedEnvironmentId: tab.linkedEnvironmentId ?? null,
+        linkedProjectId: tab.linkedProjectId ?? null,
+        linkedThreadId: tab.linkedThreadId ?? null,
+        leads: normalizedLeads,
+      };
+      if (baseTab.job.status === "running" && !isLive) {
         return {
-          ...tab,
+          ...baseTab,
           job: {
-            ...tab.job,
+            ...baseTab.job,
             status: "stopped",
             phase: "Paused after server restart",
           },
         };
       }
-      return tab;
+      return baseTab;
     });
   };
 
@@ -672,6 +714,30 @@ export function createLeadFinderStore(
     const updated = updateTab(tabId, (tab) => ({
       ...tab,
       title: clean.slice(0, 60),
+      updatedAt: nowIso(),
+    }));
+    if (!updated) throw new Error(`Lead tab '${tabId}' not found.`);
+    return updated;
+  };
+
+  const linkTabThread = (
+    tabId: string,
+    link: {
+      readonly linkedEnvironmentId?: string | null;
+      readonly linkedProjectId?: string | null;
+      readonly linkedThreadId?: string | null;
+    },
+  ): LeadTab => {
+    const updated = updateTab(tabId, (tab) => ({
+      ...tab,
+      linkedEnvironmentId:
+        link.linkedEnvironmentId !== undefined
+          ? link.linkedEnvironmentId
+          : (tab.linkedEnvironmentId ?? null),
+      linkedProjectId:
+        link.linkedProjectId !== undefined ? link.linkedProjectId : (tab.linkedProjectId ?? null),
+      linkedThreadId:
+        link.linkedThreadId !== undefined ? link.linkedThreadId : (tab.linkedThreadId ?? null),
       updatedAt: nowIso(),
     }));
     if (!updated) throw new Error(`Lead tab '${tabId}' not found.`);
@@ -879,10 +945,7 @@ export function createLeadFinderStore(
             if (domain && seenDomains.has(domain)) continue;
             if (email && seenEmails.has(email)) continue;
 
-            const verdictVal =
-              typeof raw.verdict === "string"
-                ? raw.verdict
-                : (raw.verdict?.verdict ?? (email ? "UNKNOWN" : "NONE"));
+            const verdictVal = extractVerdictString(raw.verdict, Boolean(email));
             const phone = (
               raw.phone ??
               raw.audit?.contact?.phone ??
@@ -902,12 +965,14 @@ export function createLeadFinderStore(
                 ""
               ).trim(),
               email,
-              verdict: verdictVal.toUpperCase(),
+              verdict: verdictVal,
               phone,
               icpScore: Math.max(0, Math.min(100, Math.round(Number(raw.icp_score ?? 50) || 50))),
               industry: (raw.industry ?? parsed.industry).trim(),
               region: (raw.region ?? parsed.region).trim(),
               website: domain ? `https://${domain}` : "",
+              profileUrl: "",
+              about: "",
               addedAt: now,
             };
 
@@ -1139,9 +1204,18 @@ export function createLeadFinderStore(
         if (email && seenEmails.has(email)) continue;
         if (!email && domain && seenDomains.has(domain)) continue;
 
-        const verdict = String(raw.verdict ?? (email ? "UNKNOWN" : "NONE"))
-          .trim()
-          .toUpperCase();
+        const verdict = extractVerdictString(raw.verdict, Boolean(email));
+        const profileUrl = String(
+          raw.profileUrl ??
+            raw.profile_url ??
+            raw.linkedin ??
+            raw.linkedin_url ??
+            raw.profile ??
+            "",
+        ).trim();
+        const about = String(
+          raw.about ?? raw.whyChosen ?? raw.why_chosen ?? raw.reason ?? raw.bio ?? raw.notes ?? "",
+        ).trim();
         const item: LeadItem = {
           id: `ld_${NodeCrypto.randomBytes(4).toString("hex")}`,
           fullName,
@@ -1158,6 +1232,8 @@ export function createLeadFinderStore(
           industry: String(raw.industry ?? "").trim(),
           region: String(raw.region ?? "").trim(),
           website: String(raw.website ?? (domain ? `https://${domain}` : "")).trim(),
+          profileUrl,
+          about,
           addedAt: now,
         };
         if (domain) seenDomains.add(domain);
@@ -1222,6 +1298,7 @@ export function createLeadFinderStore(
     listTabs,
     createTab,
     renameTab,
+    linkTabThread,
     deleteTab,
     deleteLead,
     appendLeads,
